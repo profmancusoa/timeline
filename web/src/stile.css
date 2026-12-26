@@ -7,7 +7,7 @@
   --bordo: #7f999e;
   --tenue-su-scuro: #a9c7cb;
   --tenue-su-chiaro: #526a6f;
-  --lato: max(20px, calc(50vw - 340px)); /* contenuto centrato, largo al massimo 680px */
+  --lato: 20px;
 }
 
 *, ::before, ::after { box-sizing: border-box; }
@@ -16,17 +16,18 @@ body {
   margin: 0;
   height: 100dvh;
   display: flex;
-  flex-direction: column;
   font: 17px/1.45 'Figtree Variable', system-ui, sans-serif;
   color: var(--scuro);
   background: var(--scuro);
 }
 
-button, input { font: inherit; color: inherit; }
+.colonna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--accento); outline-offset: 2px; }
 
-input, form button {
+input, textarea, .salva {
   height: 48px;
   padding: 0 14px;
   border: 1px solid var(--bordo);
@@ -34,17 +35,23 @@ input, form button {
   background: var(--chiaro);
 }
 
-header { padding: 14px var(--lato); }
-header input {
+header { padding: 14px var(--lato) 0; }
+#cerca {
   width: 100%;
   border: 0;
   background: var(--scuro-2);
   color: var(--chiaro);
   color-scheme: dark;
 }
-header input::placeholder { color: var(--tenue-su-scuro); }
+#cerca::placeholder { color: var(--tenue-su-scuro); }
 
-main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+header:not(:has(.mese)) { padding-bottom: 14px; }
+.mese { position: relative; padding-left: 86px; }
+.mese button { height: 44px; padding: 0 10px; border: 0; background: none; color: var(--chiaro); font-weight: 700; }
+/* Serve solo ad aprire il calendario del browser sotto il mese */
+.mese input { position: absolute; left: 96px; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+main { overflow-anchor: none; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 
 section { --tenue: var(--tenue-su-chiaro); padding: 12px var(--lato); position: relative; }
 .futuro { background: var(--chiaro); }
@@ -83,6 +90,7 @@ article::before {
 .passato article::before { outline: 2px solid var(--bordo); }
 .passato .da-fare::before { background: var(--accento); }
 
+.ricerca time { padding-right: 34px; }
 .contenuto { flex: 1; min-width: 0; padding-bottom: 8px; }
 .testo {
   width: 100%;
@@ -98,17 +106,47 @@ article::before {
 }
 small { display: block; font-size: 14px; font-weight: 400; color: var(--tenue); }
 
-.azioni { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 0 8px; }
-.azioni button {
+.azioni { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 8px; }
+.azioni button, .pulsante {
+  display: inline-flex;
+  align-items: center;
   height: 44px;
-  padding: 0 18px;
+  padding: 0 14px;
   border: 1px solid var(--bordo);
   border-radius: 12px;
   background: none;
   font-weight: 600;
+  cursor: pointer;
 }
 .azioni .conserva { background: var(--scuro); color: var(--chiaro); }
 .passato .conserva { background: var(--chiaro); color: var(--scuro); }
+.azioni [aria-expanded='true'] { border-color: var(--accento); box-shadow: inset 0 0 0 1px var(--accento); }
+.pannello form { display: flex; flex-wrap: wrap; gap: 8px; }
+.pannello input { height: 44px; color: var(--scuro); }
+
+/* Il campo file resta raggiungibile da tastiera, ma si vede solo l'etichetta */
+label:has(> input[type='file']) { position: relative; cursor: pointer; }
+input[type='file'] { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+label:has(> input[type='file']:focus-visible) { outline: 3px solid var(--accento); }
+
+.nota { margin: 4px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+ul { margin: 0; padding: 0; list-style: none; }
+.allegati li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.allegati a {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.allegati small { display: inline; }
+.allegati img { max-width: 100%; max-height: 260px; border-radius: 8px; align-self: flex-start; }
+.allegati button, .scelti button { width: 44px; height: 44px; flex: none; border: 0; background: none; font-size: 22px; }
 
 .adesso {
   position: relative;
@@ -132,14 +170,28 @@ small { display: block; font-size: 14px; font-weight: 400; color: var(--tenue); 
   background: currentColor;
 }
 
-footer { position: relative; background: var(--base); padding: 10px var(--lato) 16px; }
-form { display: flex; flex-wrap: wrap; gap: 8px; }
-output { width: 100%; font-size: 14px; font-weight: 600; }
-.riga { flex: 1 1 100%; min-width: 0; }
-form input:not(.riga) { flex: 1 1 90px; min-width: 0; padding: 0 10px; font-size: 16px; }
-form input[type='date'] { flex-basis: 130px; }
-form button { border: 0; padding: 0 20px; background: var(--scuro); color: var(--chiaro); font-weight: 600; }
-form .annulla { background: none; color: var(--scuro); padding: 0 8px; }
+footer { position: relative; background: var(--base); padding: 8px var(--lato) 16px; }
+.modulo { display: flex; flex-direction: column; gap: 8px; }
+.modulo > div { display: flex; gap: 8px; }
+.stato { align-items: center; justify-content: flex-end; flex-wrap: wrap; row-gap: 0; }
+output { flex: 1 1 200px; font-size: 14px; font-weight: 600; }
+.lieve { height: 40px; padding: 0 8px; border: 0; background: none; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.lieve[aria-pressed='true'] { text-decoration-color: var(--accento); text-decoration-thickness: 3px; }
+
+.riga input:not([type='file']) { flex: 1; min-width: 0; }
+.graffetta { width: 48px; height: 48px; flex: none; display: grid; place-items: center; }
+.quando input { flex: 1 1 90px; min-width: 0; padding: 0 10px; font-size: 16px; }
+.quando input[type='date'] { flex-basis: 130px; }
+.salva { border: 0; padding: 0 20px; background: var(--scuro); color: var(--chiaro); font-weight: 600; }
+.salva:disabled { opacity: 0.6; }
+
+textarea { height: auto; padding: 10px 14px; resize: vertical; }
+.giorni button { flex: 1; height: 44px; padding: 0; border: 1px solid var(--bordo); border-radius: 12px; background: var(--chiaro); }
+.giorni button[aria-pressed='true'] { background: var(--scuro); color: var(--chiaro); }
+.suggeriti { flex-wrap: wrap; }
+.suggeriti button { height: 40px; padding: 0 14px; border: 1px solid var(--bordo); border-radius: 20px; background: var(--chiaro); }
+.scelti li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.scelti small { display: inline; flex: 1; }
 
 .vai-adesso {
   position: absolute;
@@ -165,10 +217,17 @@ form .annulla { background: none; color: var(--scuro); padding: 0 8px; }
   background: var(--scuro);
   color: var(--chiaro);
 }
-.avviso span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avviso span { overflow-wrap: anywhere; }
 .avviso button { height: 40px; border: 0; background: none; color: var(--accento); font-weight: 700; }
 
+aside { width: 400px; flex: none; padding: 28px; overflow-y: auto; background: var(--base); --tenue: var(--tenue-su-chiaro); }
+aside h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.15; overflow-wrap: anywhere; }
+aside > p { margin: 0 0 6px; color: var(--tenue); }
+aside .dettaglio { margin-top: 18px; }
+
 @media (min-width: 720px) {
-  .riga { flex: 1 1 200px; }
-  form input:not(.riga) { flex: none; }
+  :root { --lato: 32px; }
+}
+@media (min-width: 1000px) {
+  article.aperta .contenuto { background: rgb(127 153 158 / 0.22); border-radius: 10px; margin: 0 0 8px -8px; padding: 0 8px; }
 }

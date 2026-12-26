@@ -8,11 +8,39 @@ export function separaTag(riga: string): { testo: string; tag: string[] } {
   }
 }
 
+const MEZZOGIORNO = '12:00'
+
 // Unisce i campi data e ora. undefined = adesso.
-export function componiData(data: string, ora: string, adesso: Date): Date | undefined {
-  if (!data && !ora) return undefined
-  if (!ora) throw new Error("Manca l'ora")
-  return new Date(`${data || chiaveGiorno(adesso)}T${ora}`)
+export function componiData(data: string, ora: string, ripeti: number[], adesso: Date): Date | undefined {
+  const oggi = chiaveGiorno(adesso)
+  if (!ora) {
+    if (ripeti.length || data > oggi) throw new Error("Manca l'ora")
+    if (!data || data === oggi) return undefined
+    return new Date(`${data}T${MEZZOGIORNO}`) // giorno passato, ora non detta
+  }
+  const d = new Date(`${data || oggi}T${ora}`)
+  if (Number.isNaN(d.getTime())) throw new Error('Data non valida')
+  return d
+}
+
+// Il primo turno di una ricorrenza, come lo calcola il server.
+export function primoTurno(quando: Date, ripeti: number[], adesso: Date): Date {
+  const da = quando > adesso ? quando : adesso
+  for (let i = 0; ; i++) {
+    const d = new Date(da.getFullYear(), da.getMonth(), da.getDate() + i, quando.getHours(), quando.getMinutes())
+    if (d >= da && ripeti.includes(d.getDay() || 7)) return d
+  }
+}
+
+export const GIORNI = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica']
+
+export function nomeRipeti(ripeti: number[]): string {
+  if (ripeti.length === 7) return 'Ogni giorno'
+  return `Ogni ${new Intl.ListFormat('it-IT').format(ripeti.map((g) => GIORNI[g - 1]!))}`
+}
+
+export function nomeDimensione(byte: number): string {
+  return byte < 1e6 ? `${Math.max(1, Math.round(byte / 1e3))} kB` : `${(byte / 1e6).toFixed(1).replace('.', ',')} MB`
 }
 
 export function chiaveGiorno(d: Date): string {

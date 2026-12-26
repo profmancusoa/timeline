@@ -1,6 +1,6 @@
 # Timeline: specifica
 
-Stato: bozza del 26 dicembre 2026. Sviluppate finora: la prima versione dell'API e una pagina web minima (vedi `README.md`).
+Stato: bozza del 26 dicembre 2026. Sviluppate: API e web app, cioè la fase 1 più le ricorrenze (vedi `README.md`). Le scelte fatte durante lo sviluppo sono in `DECISIONI.md`.
 
 Le voci segnate con **(proposta)** sono state suggerite durante la discussione ma non confermate esplicitamente.
 
@@ -116,7 +116,7 @@ Rischio noto: un task creato dal computer deve raggiungere il telefono prima di 
 ## Fasi (proposta)
 
 1. **Registro web:** inserimento, timeline, ricerca, tag, allegati, modifica, backup. Gli allarmi si salvano ma **non suonano**. Prima in locale sul computer, poi sul Raspberry.
-2. **App Android:** allarmi, rinvii, ricorrenze, uso offline, condivisione dei file verso l'app.
+2. **App Android:** allarmi, rinvio automatico, uso offline, condivisione dei file verso l'app.
 3. **Extra:** Google Calendar in sola lettura.
 
 ## Fuori dalla prima versione

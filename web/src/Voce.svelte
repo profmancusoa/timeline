@@ -1,48 +1,52 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { Evento } from './api.ts'
-  import { nomeOra } from './testo.ts'
+  import { nomeOra, nomeRipeti } from './testo.ts'
 
   interface Props {
     evento: Evento
-    giorno: string | null
     adesso: Date
+    giorno?: string | null
+    risultato?: boolean // nella ricerca al posto dell'ora c'è la data
+    distanza?: number
     aperta: boolean
     apri: () => void
-    conserva: () => void
-    modifica: () => void
-    elimina: () => void
+    children?: Snippet
   }
-  let { evento, giorno, adesso, aperta, apri, conserva, modifica, elimina }: Props = $props()
+  let { evento, adesso, giorno = null, risultato = false, distanza = 0, aperta, apri, children }: Props = $props()
 
   const quando = $derived(new Date(evento.quando))
   const daFare = $derived(evento.stato === 'aperto')
+  const minuti = $derived(Math.ceil((+quando - +adesso) / 60_000))
   const dettagli = $derived(
     [
-      daFare && quando <= adesso && 'Scaduto',
+      daFare && minuti <= 0 && 'Scaduto',
+      daFare && minuti > 0 && minuti < 60 && (minuti === 1 ? 'Tra 1 minuto' : `Tra ${minuti} minuti`),
+      daFare && evento.ripeti && nomeRipeti(evento.ripeti),
       evento.rinvii > 0 && `Rinviato ${evento.rinvii} ${evento.rinvii === 1 ? 'volta' : 'volte'}`,
-      ...evento.tag.map((t) => `#${t}`),
-    ]
-      .filter(Boolean)
-      .join(' '),
+      evento.tag.map((t) => `#${t}`).join(' '),
+      evento.allegati.length > 0 && `${evento.allegati.length} ${evento.allegati.length === 1 ? 'allegato' : 'allegati'}`,
+    ].filter(Boolean),
   )
 </script>
 
 {#if giorno}
   <h2>{giorno}</h2>
 {/if}
-<article id={evento.id} class={{ 'da-fare': daFare }}>
-  <time datetime={evento.quando}>{nomeOra(quando)}</time>
+<article id={evento.id} data-quando={evento.quando} class={{ 'da-fare': daFare, aperta }} style:margin-top="{distanza}px">
+  <time datetime={evento.quando}>
+    {#if risultato}
+      {quando.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}
+      <small>{quando.getFullYear()}</small>
+    {:else}
+      {nomeOra(quando)}
+    {/if}
+  </time>
   <div class="contenuto">
     <button class="testo" aria-expanded={aperta} onclick={apri}>
       {evento.testo}
-      {#if dettagli}<small>{dettagli}</small>{/if}
+      {#if dettagli.length}<small>{dettagli.join(' · ')}</small>{/if}
     </button>
-    {#if aperta}
-      <div class="azioni">
-        {#if daFare}<button class="conserva" onclick={conserva}>Conserva</button>{/if}
-        <button onclick={modifica}>Modifica</button>
-        <button onclick={elimina}>Elimina</button>
-      </div>
-    {/if}
+    {@render children?.()}
   </div>
 </article>

@@ -1,45 +1,48 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import * as api from './api.ts'
-  import { chiaveGiorno, componiData, nomeGiorno, nomeOra, separaTag } from './testo.ts'
+  import Dettaglio from './Dettaglio.svelte'
+  import Modulo from './Modulo.svelte'
+  import { chiaveGiorno, nomeGiorno, nomeOra } from './testo.ts'
   import Voce from './Voce.svelte'
 
   const PAGINA = 50
   const VUOTA: api.Pagina = { eventi: [], altri: null }
   const ATTESA_ANNULLA = 5000
+  const FUTURO = { stato: 'aperto', dopo: '1970-01-01' }
+  const PASSATO = { stato: 'registrato' }
+
+  interface Eliminazione {
+    testo: string
+    nascosti: Set<string> // eventi e allegati già tolti dalla vista
+    esegui: () => Promise<void>
+  }
 
   let adesso = $state(new Date())
-  let futuro = $state(VUOTA) // task aperti, dal più vicino al più lontano
-  let passato = $state(VUOTA) // registro, dal più recente
-  let trovati = $state<api.Pagina | null>(null)
+  let futuro = $state.raw(VUOTA) // task aperti, dal più vicino al più lontano
+  let passato = $state.raw(VUOTA) // registro, dal più recente
+  let trovati = $state.raw<api.Pagina | null>(null)
   let cerca = $state('')
-  let riga = $state('')
-  let data = $state('')
-  let ora = $state('')
-  let inModifica = $state<api.Evento | null>(null)
-  let campoRiga: HTMLInputElement
   let aperta = $state<string | null>(null)
   let errore = $state('')
-  let daEliminare = $state<api.Evento | null>(null)
+  let eliminazione = $state.raw<Eliminazione | null>(null)
   let timerElimina = 0
-  let fascia = $state<HTMLElement>()
+  let mese = $state('')
   let direzione = $state<'su' | 'giu' | null>(null)
 
-  const visibile = (e: api.Evento) => e.id !== daEliminare?.id
+  let principale: HTMLElement
+  let scegliData = $state<HTMLInputElement>()
+  let fascia = $state<HTMLElement>()
+  let modulo: Modulo
+  const largo = new MediaQuery('min-width: 1000px')
+
+  const nascosti = $derived(eliminazione?.nascosti ?? new Set<string>())
+  const visibile = (e: api.Evento) => !nascosti.has(e.id)
   const inAlto = $derived(futuro.eventi.filter(visibile).reverse())
   const inBasso = $derived(passato.eventi.filter(visibile))
   const risultati = $derived(trovati?.eventi.filter(visibile) ?? [])
-
-  const interpretazione = $derived.by(() => {
-    try {
-      const quando = componiData(data, ora, adesso)
-      if (!quando) return 'Registro, adesso'
-      const daFare = inModifica && dataInvariata(inModifica) ? inModifica.stato === 'aperto' : quando > adesso
-      return `${daFare ? 'Da fare' : 'Registro'}: ${nomeGiorno(quando, adesso)}, ${nomeOra(quando)}`
-    } catch (e) {
-      return (e as Error).message
-    }
-  })
+  const scelto = $derived((trovati ? risultati : [...inAlto, ...inBasso]).find((e) => e.id === aperta))
 
   // Il giorno si scrive solo quando cambia rispetto all'evento precedente.
   function giorno(evento: api.Evento, precedente: api.Evento | undefined): string | null {
@@ -48,131 +51,211 @@
     return nomeGiorno(d, adesso)
   }
 
+  // Nella ricerca lo spazio cresce con il tempo trascorso, fino a un massimo.
+  function distanza(evento: api.Evento, precedente: api.Evento | undefined): number {
+    if (!precedente) return 0
+    const giorni = (Date.parse(precedente.quando) - Date.parse(evento.quando)) / 86_400_000
+    return Math.round(Math.min(120, giorni * 0.4))
+  }
+
   async function prova(azione: () => Promise<void>) {
     try {
-      await azione()
       errore = ''
+      await azione()
     } catch (e) {
       errore = (e as Error).message
     }
   }
 
-  const limite = (p: api.Pagina) => String(Math.min(200, Math.max(PAGINA, p.eventi.length)))
+  // Rilegge tante pagine quante erano già aperte, per non accorciare la timeline.
+  async function rileggi(filtro: Record<string, string>, quanti: number): Promise<api.Pagina> {
+    let p = await api.elenca({ ...filtro, limite: String(Math.min(200, Math.max(PAGINA, quanti))) })
+    while (p.altri && p.eventi.length < quanti) p = await continua(p, filtro)
+    return p
+  }
+
+  async function continua(p: api.Pagina, filtro: Record<string, string>): Promise<api.Pagina> {
+    const verso = 'dopo' in filtro ? 'dopo' : 'prima'
+    const q = await api.elenca({ ...filtro, limite: '200', [verso]: p.altri! })
+    return { eventi: [...p.eventi, ...q.eventi], altri: q.altri }
+  }
 
   async function ricarica() {
-    adesso = new Date()
-    const nuovi = await Promise.all([
-      api.elenca({ stato: 'aperto', dopo: '1970-01-01', limite: limite(futuro) }),
-      api.elenca({ stato: 'registrato', limite: limite(passato) }),
+    const [f, p] = await Promise.all([
+      rileggi(FUTURO, futuro.eventi.length),
+      rileggi(PASSATO, passato.eventi.length),
     ])
-    ;[futuro, passato] = nuovi
+    await senzaSalti(() => {
+      adesso = new Date()
+      futuro = f
+      passato = p
+    })
     await aggiornaRicerca()
+  }
+
+  // Aggiungere eventi in alto non deve spostare ciò che si sta guardando.
+  async function senzaSalti(cambia: () => void) {
+    const fermo = primoVisibile() ?? fascia
+    const prima = fermo?.getBoundingClientRect().top ?? 0
+    cambia()
+    await tick()
+    if (fermo?.isConnected) principale.scrollTop += fermo.getBoundingClientRect().top - prima
+  }
+
+  // Gli eventi sono in ordine sullo schermo, quindi basta una ricerca binaria.
+  function primoVisibile(): HTMLElement | undefined {
+    const voci = principale.querySelectorAll<HTMLElement>('article')
+    const bordo = principale.getBoundingClientRect().top
+    let da = 0
+    let a = voci.length
+    while (da < a) {
+      const m = (da + a) >> 1
+      if (voci[m]!.getBoundingClientRect().bottom > bordo + 1) a = m
+      else da = m + 1
+    }
+    return voci[da]
   }
 
   async function aggiornaRicerca() {
     const chiesto = cerca.trim()
-    const pagina = chiesto ? await api.elenca({ cerca: chiesto, limite: String(PAGINA) }) : null
+    const pagina = chiesto ? await rileggi({ cerca: chiesto }, trovati?.eventi.length ?? 0) : null
     if (chiesto === cerca.trim()) trovati = pagina // ignora le risposte arrivate in ritardo
   }
 
-  async function altroFuturo() {
-    const p = await api.elenca({ stato: 'aperto', dopo: futuro.altri! })
-    futuro = { eventi: [...futuro.eventi, ...p.eventi], altri: p.altri }
-  }
-
-  async function altroPassato() {
-    const p = await api.elenca({ stato: 'registrato', prima: passato.altri! })
-    passato = { eventi: [...passato.eventi, ...p.eventi], altri: p.altri }
-  }
-
-  async function altriTrovati() {
-    const chiesto = cerca.trim()
-    const p = await api.elenca({ cerca: chiesto, prima: trovati!.altri! })
-    if (trovati && chiesto === cerca.trim()) trovati = { eventi: [...trovati.eventi, ...p.eventi], altri: p.altri }
-  }
-
-  // I campi non hanno i secondi: se non sono stati toccati, la data non va
-  // rimandata, altrimenti cambierebbe comunque.
-  function dataInvariata(evento: api.Evento): boolean {
-    const d = new Date(evento.quando)
-    return data === chiaveGiorno(d) && ora === nomeOra(d)
-  }
-
-  async function salva() {
-    const quando = componiData(data, ora, new Date())
-    let salvato: api.Evento
-    if (inModifica) {
-      const nuovaData = dataInvariata(inModifica) ? undefined : (quando ?? new Date()).toISOString()
-      salvato = await api.modifica(inModifica.id, { ...separaTag(riga), ...(nuovaData && { quando: nuovaData }) })
-    } else {
-      salvato = await api.crea({ ...separaTag(riga), ...(quando && { quando: quando.toISOString() }) })
-      cerca = ''
+  const inCarico = new Set<string>()
+  async function carica(verso: 'futuro' | 'passato' | 'trovati') {
+    if (inCarico.has(verso)) return
+    inCarico.add(verso)
+    try {
+      if (verso === 'futuro' && futuro.altri) {
+        const p = await continua(futuro, FUTURO)
+        await senzaSalti(() => (futuro = p))
+      } else if (verso === 'passato' && passato.altri) {
+        passato = await continua(passato, PASSATO)
+      } else if (verso === 'trovati' && trovati?.altri) {
+        const chiesto = cerca.trim()
+        const p = await continua(trovati, { cerca: chiesto })
+        if (chiesto === cerca.trim()) trovati = p
+      }
+    } finally {
+      inCarico.delete(verso)
     }
-    svuota()
-    await ricarica()
+  }
+
+  // Carica da solo quando il pulsante "Mostra altri" si avvicina allo schermo.
+  function automatico(nodo: HTMLElement) {
+    const osservatore = new IntersectionObserver(([v]) => v?.isIntersecting && nodo.click(), {
+      root: principale,
+      rootMargin: '600px 0px',
+    })
+    osservatore.observe(nodo)
+    return () => osservatore.disconnect()
+  }
+
+  async function vaiA(data: string) {
+    if (!data) return
+    const oggi = chiaveGiorno(new Date())
+    if (data === oggi) return vaiAdesso()
+    const fine = new Date(`${data}T23:59:59.999`)
+    const ultimo = (p: api.Pagina) => new Date(p.eventi.at(-1)?.quando ?? 0)
+    if (data > oggi) {
+      let p = futuro
+      while (p.altri && ultimo(p) <= fine) p = await continua(p, FUTURO)
+      futuro = p
+    } else {
+      let p = passato
+      while (p.altri && ultimo(p) > fine) p = await continua(p, PASSATO)
+      passato = p
+    }
     await tick()
-    document.getElementById(salvato.id)?.scrollIntoView({ block: 'nearest' })
+    const voci = [...principale.querySelectorAll<HTMLElement>('article')]
+    const voce = voci.find((v) => new Date(v.dataset.quando!) <= fine) ?? voci.at(-1)
+    // Il titolo del giorno sta subito sopra l'evento.
+    const titolo = voce?.previousElementSibling
+    ;(titolo?.tagName === 'H2' ? titolo : voce)?.scrollIntoView({ block: 'start' })
   }
 
-  function svuota() {
-    riga = data = ora = ''
-    inModifica = null
+  async function salvato(evento: api.Evento, nuovo: boolean) {
+    if (nuovo) cerca = ''
+    else if (aperta) aperta = evento.id
+    await ricarica()
+    if (!trovati && !document.getElementById(evento.id)) await vaiA(chiaveGiorno(new Date(evento.quando)))
+    await tick()
+    document.getElementById(evento.id)?.scrollIntoView({ block: 'nearest' })
   }
 
-  function modifica(evento: api.Evento) {
-    const d = new Date(evento.quando)
-    inModifica = evento
-    riga = [evento.testo, ...evento.tag.map((t) => `#${t}`)].join(' ')
-    data = chiaveGiorno(d)
-    ora = nomeOra(d)
+  async function chiudi(evento: api.Evento, azione: Promise<unknown>) {
+    await azione
     aperta = null
-    campoRiga.focus()
-  }
-
-  async function conserva(id: string) {
-    await api.conserva(id)
-    if (inModifica?.id === id) svuota()
-    aperta = null
+    modulo.lascia(evento.id)
     await ricarica()
   }
 
   // L'eliminazione è definitiva: parte solo quando scade il tempo per annullare.
-  async function elimina(evento: api.Evento) {
+  async function rimanda(e: Eliminazione) {
     await confermaElimina()
-    daEliminare = evento
-    aperta = null
-    if (inModifica?.id === evento.id) svuota()
+    eliminazione = e
     timerElimina = window.setTimeout(() => prova(confermaElimina), ATTESA_ANNULLA)
   }
 
   async function confermaElimina() {
     clearTimeout(timerElimina)
-    const evento = daEliminare
-    if (!evento) return
+    const e = eliminazione
+    if (!e) return
     try {
-      await api.elimina(evento.id)
+      await e.esegui()
       await ricarica()
     } finally {
-      if (daEliminare === evento) daEliminare = null
+      if (eliminazione === e) eliminazione = null
     }
   }
 
   function annullaElimina() {
     clearTimeout(timerElimina)
-    daEliminare = null
+    eliminazione = null
+  }
+
+  async function elimina(evento: api.Evento, ambito: api.Ambito) {
+    const tolti = ambito === 'questa'
+      ? [evento]
+      : futuro.eventi.filter((e) => e.serie === evento.serie && e.quando >= evento.quando)
+    await rimanda({
+      testo: `${ambito === 'questa' ? 'Eliminato' : 'Ricorrenza terminata'}: ${evento.testo}`,
+      nascosti: new Set([evento.id, ...tolti.map((e) => e.id)]),
+      esegui: () => api.elimina(evento.id, ambito),
+    })
+    aperta = null
+    modulo.lascia(evento.id)
+  }
+
+  const eliminaAllegato = (a: api.Allegato) =>
+    rimanda({ testo: `Eliminato: ${a.nome}`, nascosti: new Set([a.id]), esegui: () => api.eliminaAllegato(a.id) })
+
+  async function allega(evento: api.Evento, file: File[]) {
+    try {
+      for (const f of file) await api.allega(evento.id, f)
+    } finally {
+      await ricarica()
+    }
   }
 
   const vaiAdesso = () => fascia?.scrollIntoView({ block: 'center' })
 
-  // Il pulsante "Adesso" compare quando la fascia esce dallo schermo.
-  $effect(() => {
+  // Aggiorna il mese in alto e il pulsante "Adesso".
+  function guardaDove() {
+    const voce = primoVisibile()
+    const d = voce ? new Date(voce.dataset.quando!) : adesso
+    const nome = d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })
+    mese = nome[0]!.toUpperCase() + nome.slice(1)
     if (!fascia) return
-    const osservatore = new IntersectionObserver(([v]) => {
-      if (!v || v.isIntersecting) direzione = null
-      else direzione = v.boundingClientRect.top < (v.rootBounds?.top ?? 0) ? 'su' : 'giu'
-    }, { root: fascia.closest('main') })
-    osservatore.observe(fascia)
-    return () => osservatore.disconnect()
+    const f = fascia.getBoundingClientRect()
+    const p = principale.getBoundingClientRect()
+    direzione = f.bottom <= p.top ? 'su' : f.top >= p.bottom ? 'giu' : null
+  }
+
+  $effect(() => {
+    void [inAlto, inBasso, fascia, trovati]
+    guardaDove()
   })
 
   let timerCerca = 0
@@ -188,84 +271,120 @@
   })
 </script>
 
+<svelte:window onresize={guardaDove} />
 <svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && prova(ricarica)} />
 
-{#snippet voce(evento: api.Evento, precedente: api.Evento | undefined)}
+{#snippet dettaglio(evento: api.Evento)}
+  {#key evento.id}
+    <Dettaglio
+      {evento}
+      {adesso}
+      {nascosti}
+      conserva={() => prova(() => chiudi(evento, api.conserva(evento.id)))}
+      rinvia={(r) => prova(() => chiudi(evento, api.rinvia(evento.id, r)))}
+      modifica={(ambito) => {
+        modulo.modifica(evento, ambito)
+        if (!largo.current) aperta = null
+      }}
+      elimina={(ambito) => prova(() => elimina(evento, ambito))}
+      allega={(file) => prova(() => allega(evento, file))}
+      eliminaAllegato={(a) => prova(() => eliminaAllegato(a))}
+    />
+  {/key}
+{/snippet}
+
+{#snippet voce(evento: api.Evento, precedente: api.Evento | undefined, risultato: boolean)}
   <Voce
     {evento}
     {adesso}
-    giorno={giorno(evento, precedente)}
+    {risultato}
+    giorno={risultato ? null : giorno(evento, precedente)}
+    distanza={risultato ? distanza(evento, precedente) : 0}
     aperta={aperta === evento.id}
     apri={() => (aperta = aperta === evento.id ? null : evento.id)}
-    conserva={() => prova(() => conserva(evento.id))}
-    modifica={() => modifica(evento)}
-    elimina={() => prova(() => elimina(evento))}
-  />
+  >
+    {#if aperta === evento.id && !largo.current}{@render dettaglio(evento)}{/if}
+  </Voce>
 {/snippet}
 
-<header>
-  <input type="search" aria-label="Cerca" placeholder="Cerca testo o #tag" bind:value={cerca} oninput={digita} />
-</header>
+{#snippet altri(verso: 'futuro' | 'passato' | 'trovati')}
+  <button class="altri" {@attach automatico} onclick={() => prova(() => carica(verso))}>Mostra altri</button>
+{/snippet}
 
-<main>
-  {#if trovati}
-    <section class="passato">
-      {#each risultati as evento, i (evento.id)}
-        {@render voce(evento, risultati[i - 1])}
-      {:else}
-        <p>Nessun evento trovato</p>
-      {/each}
-      {#if trovati.altri}<button class="altri" onclick={() => prova(altriTrovati)}>Mostra altri</button>{/if}
-    </section>
-  {:else}
-    <section class="futuro">
-      {#if futuro.altri}<button class="altri" onclick={() => prova(altroFuturo)}>Mostra altri</button>{/if}
-      {#each inAlto as evento, i (evento.id)}
-        {@render voce(evento, inAlto[i - 1])}
-      {:else}
-        <p>Niente in programma</p>
-      {/each}
-    </section>
-    <div class="adesso" bind:this={fascia}>
-      <time>{nomeOra(adesso)}</time>
-      <span>Adesso</span>
-    </div>
-    <section class="passato">
-      {#each inBasso as evento, i (evento.id)}
-        {@render voce(evento, inBasso[i - 1] ?? inAlto.at(-1))}
-      {:else}
-        <p>Il registro è vuoto</p>
-      {/each}
-      {#if passato.altri}<button class="altri" onclick={() => prova(altroPassato)}>Mostra altri</button>{/if}
-    </section>
-  {/if}
-</main>
+<div class="colonna">
+  <header>
+    <input id="cerca" type="search" aria-label="Cerca" placeholder="Cerca testo o #tag" bind:value={cerca} oninput={digita} />
+    {#if !trovati}
+      <div class="mese">
+        <button onclick={() => scegliData?.showPicker()} aria-label="{mese}, vai a una data">{mese} ▾</button>
+        <input type="date" tabindex="-1" aria-label="Vai alla data" bind:this={scegliData} onchange={(e) => { const d = e.currentTarget.value; prova(() => vaiA(d)) }} />
+      </div>
+    {/if}
+  </header>
 
-<footer>
-  {#if !trovati && direzione}
-    <button class="vai-adesso" onclick={vaiAdesso}>{direzione === 'su' ? '↑' : '↓'} Adesso</button>
-  {/if}
-  {#if daEliminare}
-    <div class="avviso" role="status">
-      <span>Eliminato: {daEliminare.testo}</span>
-      <button onclick={annullaElimina}>Annulla</button>
-    </div>
-  {/if}
-  {#if errore}<div class="avviso" role="alert">{errore}</div>{/if}
-  <form onsubmit={(e) => { e.preventDefault(); prova(salva) }}>
-    <output>{inModifica ? 'Modifica. ' : ''}{interpretazione}</output>
-    <input
-      class="riga"
-      aria-label={inModifica ? 'Modifica evento' : 'Nuovo evento'}
-      placeholder="Scrivi qui… #tag"
-      required
-      maxlength="1000"
-      bind:value={riga}
-      bind:this={campoRiga}
-    />
-    <input type="date" aria-label="Data, facoltativa" bind:value={data} />
-    <input type="time" aria-label="Ora, facoltativa" bind:value={ora} />
-    <button>Salva</button>
-    {#if inModifica}<button type="button" class="annulla" onclick={svuota}>Annulla</button>{/if}
-  </form>
-</footer>
+  <main bind:this={principale} onscroll={guardaDove}>
+    {#if trovati}
+      <section class="passato ricerca">
+        {#each risultati as evento, i (evento.id)}
+          {@render voce(evento, risultati[i - 1], true)}
+        {:else}
+          <p>Nessun evento trovato</p>
+        {/each}
+        {#if trovati.altri}{@render altri('trovati')}{/if}
+      </section>
+    {:else}
+      <section class="futuro">
+        {#if futuro.altri}{@render altri('futuro')}{/if}
+        {#each inAlto as evento, i (evento.id)}
+          {@render voce(evento, inAlto[i - 1], false)}
+        {:else}
+          <p>Niente in programma</p>
+        {/each}
+      </section>
+      <div class="adesso" bind:this={fascia}>
+        <time>{nomeOra(adesso)}</time>
+        <span>Adesso</span>
+      </div>
+      <section class="passato">
+        {#each inBasso as evento, i (evento.id)}
+          {@render voce(evento, inBasso[i - 1] ?? inAlto.at(-1), false)}
+        {:else}
+          <p>Il registro è vuoto</p>
+        {/each}
+        {#if passato.altri}{@render altri('passato')}{/if}
+      </section>
+    {/if}
+  </main>
+
+  <footer>
+    {#if !trovati && direzione}
+      <button class="vai-adesso" onclick={vaiAdesso}>{direzione === 'su' ? '↑' : '↓'} Adesso</button>
+    {/if}
+    {#if eliminazione}
+      <div class="avviso" role="status">
+        <span>{eliminazione.testo}</span>
+        <button onclick={annullaElimina}>Annulla</button>
+      </div>
+    {/if}
+    {#if errore}
+      <div class="avviso" role="alert">
+        <span>{errore}</span>
+        <button onclick={() => (errore = '')}>Chiudi</button>
+      </div>
+    {/if}
+    <Modulo bind:this={modulo} {adesso} {salvato} {prova} />
+  </footer>
+</div>
+
+{#if largo.current}
+  <aside>
+    {#if scelto}
+      <h1>{scelto.testo}</h1>
+      <p>{nomeGiorno(new Date(scelto.quando), adesso)}, {nomeOra(new Date(scelto.quando))}</p>
+      {#if scelto.tag.length}<p>{scelto.tag.map((t) => `#${t}`).join(' ')}</p>{/if}
+      {@render dettaglio(scelto)}
+    {:else}
+      <p>Scegli un evento per vederlo qui.</p>
+    {/if}
+  </aside>
+{/if}

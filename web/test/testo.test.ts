@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { componiData, nomeGiorno, separaTag } from '../src/testo.ts'
+import { componiData, nomeGiorno, nomeRipeti, primoTurno, separaTag } from '../src/testo.ts'
 
 const adesso = new Date('2026-12-26T15:40:00+01:00')
 
@@ -11,10 +11,22 @@ test('separa i tag dal testo', () => {
 })
 
 test('compone data e ora', () => {
-  assert.equal(componiData('', '', adesso), undefined)
-  assert.deepEqual(componiData('', '16:30', adesso), new Date('2026-12-26T16:30:00+01:00'))
-  assert.deepEqual(componiData('2027-07-01', '09:00', adesso), new Date('2027-07-01T09:00:00+02:00'))
-  assert.throws(() => componiData('2026-12-27', '', adesso), /Manca l'ora/)
+  const componi = (data: string, ora: string, ripeti: number[] = []) => componiData(data, ora, ripeti, adesso)
+  assert.equal(componi('', ''), undefined)
+  assert.equal(componi('2026-12-26', ''), undefined)
+  assert.deepEqual(componi('', '16:30'), new Date('2026-12-26T16:30:00+01:00'))
+  assert.deepEqual(componi('2027-07-01', '09:00'), new Date('2027-07-01T09:00:00+02:00'))
+  assert.deepEqual(componi('2026-12-25', ''), new Date('2026-12-25T12:00:00+01:00'))
+  assert.throws(() => componi('2026-12-27', ''), /Manca l'ora/)
+  assert.throws(() => componi('', '', [2]), /Manca l'ora/)
+})
+
+test('ricorrenze', () => {
+  assert.equal(nomeRipeti([2]), 'Ogni martedì')
+  assert.equal(nomeRipeti([1, 4]), 'Ogni lunedì e giovedì')
+  assert.equal(nomeRipeti([1, 2, 3, 4, 5, 6, 7]), 'Ogni giorno')
+  assert.deepEqual(primoTurno(new Date('2026-12-26T16:30:00+01:00'), [2], adesso), new Date('2026-12-29T16:30:00+01:00'))
+  assert.deepEqual(primoTurno(new Date('2026-12-26T09:00:00+01:00'), [6], adesso), new Date('2027-01-02T09:00:00+01:00'))
 })
 
 test('nomi dei giorni', () => {
