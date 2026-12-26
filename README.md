@@ -22,31 +22,68 @@ I dati stanno in `dati/`: `timeline.db` e la cartella `allegati/`.
 ## Raspberry
 
 Sul Raspberry (sistema a 64 bit, con Docker) vanno solo le due immagini e il
-compose. Si costruisce tutto sul PC; `utente@raspberry` è l'accesso SSH.
+compose. Si costruisce tutto sul PC. Negli esempi `pi@raspberry` è l'accesso SSH.
 
-La prima volta, per copiare anche il registro del PC:
-
-```sh
-ssh utente@raspberry mkdir -p timeline
-scp compose.produzione.yaml utente@raspberry:timeline/compose.yaml
-docker compose stop api          # così la copia del registro è completa
-scp -r dati utente@raspberry:timeline/
-docker compose start api
-```
-
-Per installare e per ogni aggiornamento:
+### 1. Sul PC: salvare le immagini in un file
 
 ```sh
 docker compose -f compose.produzione.yaml build
-docker save timeline-api:produzione timeline-web:produzione | gzip | ssh utente@raspberry 'gunzip | docker load'
-ssh utente@raspberry 'cd timeline && docker compose up -d'
+docker save timeline-api:produzione timeline-web:produzione | gzip > /tmp/timeline.tar.gz
 ```
 
-La pagina risponde su `http://raspberry:8080`, dalla tailnet e dalla rete di
-casa, **senza password**. L'API ascolta solo dentro il Raspberry, sulla porta 3000.
-Se le porte sono occupate, si cambiano in `timeline/.env`: `PORTA` e `PORTA_API`.
+### 2. Sul PC: copiare i file
 
-La cartella `dati/` deve appartenere all'utente con id 1000.
+```sh
+ssh pi@raspberry mkdir -p timeline
+scp /tmp/timeline.tar.gz pi@raspberry:timeline/
+scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
+```
+
+**Solo la prima volta**, anche il registro del PC. Rifarlo sovrascriverebbe
+quello del Raspberry. L'API va fermata perché la copia sia completa:
+
+```sh
+docker compose stop api
+scp -r dati pi@raspberry:timeline/
+docker compose start api
+```
+
+### 3. Sul Raspberry: caricare le immagini e avviare
+
+```sh
+ssh pi@raspberry
+cd timeline
+docker load -i timeline.tar.gz
+docker compose up -d
+docker compose ps
+```
+
+Quando `api` è `healthy`, la pagina risponde su `http://raspberry:8080`, dalla
+tailnet e dalla rete di casa, **senza password**. L'API ascolta solo dentro il
+Raspberry, sulla porta 3000.
+
+### Aggiornare
+
+Ripetere i passi 1, 2 (**senza `dati`**) e 3. `docker image prune` elimina poi le
+immagini rimaste senza nome, comprese quelle di altri progetti.
+
+In alternativa, senza file intermedio:
+
+```sh
+docker compose -f compose.produzione.yaml build
+docker save timeline-api:produzione timeline-web:produzione | gzip | ssh pi@raspberry 'gunzip | docker load'
+scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
+ssh pi@raspberry 'cd timeline && docker compose up -d'
+```
+
+### Se qualcosa non va
+
+- `permission denied` da Docker: usare `sudo docker ...`.
+- `exec format error`: il sistema è a 32 bit; `uname -m` deve rispondere `aarch64`.
+- Errore sul database nei log: `dati/` deve appartenere all'utente con id 1000,
+  `sudo chown -R 1000:1000 dati`.
+- Porta occupata: creare `timeline/.env` con `PORTA=8090` (pagina) o `PORTA_API=3001`.
+- Altro: `docker compose logs`.
 
 ## API
 
