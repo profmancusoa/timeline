@@ -98,7 +98,7 @@ article::before {
 }
 small { display: block; font-size: 14px; font-weight: 400; color: var(--tenue); }
 
-.azioni { display: flex; gap: 10px; padding: 6px 0 8px; }
+.azioni { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 0 8px; }
 .azioni button {
   height: 44px;
   padding: 0 18px;
@@ -139,6 +139,7 @@ output { width: 100%; font-size: 14px; font-weight: 600; }
 form input:not(.riga) { flex: 1 1 90px; min-width: 0; padding: 0 10px; font-size: 16px; }
 form input[type='date'] { flex-basis: 130px; }
 form button { border: 0; padding: 0 20px; background: var(--scuro); color: var(--chiaro); font-weight: 600; }
+form .annulla { background: none; color: var(--scuro); padding: 0 8px; }
 
 .vai-adesso {
   position: absolute;

@@ -16,6 +16,8 @@
   let riga = $state('')
   let data = $state('')
   let ora = $state('')
+  let inModifica = $state<api.Evento | null>(null)
+  let campoRiga: HTMLInputElement
   let aperta = $state<string | null>(null)
   let errore = $state('')
   let daEliminare = $state<api.Evento | null>(null)
@@ -32,7 +34,8 @@
     try {
       const quando = componiData(data, ora, adesso)
       if (!quando) return 'Registro, adesso'
-      return `${quando > adesso ? 'Da fare' : 'Registro'}: ${nomeGiorno(quando, adesso)}, ${nomeOra(quando)}`
+      const daFare = inModifica && dataInvariata(inModifica) ? inModifica.stato === 'aperto' : quando > adesso
+      return `${daFare ? 'Da fare' : 'Registro'}: ${nomeGiorno(quando, adesso)}, ${nomeOra(quando)}`
     } catch (e) {
       return (e as Error).message
     }
@@ -88,17 +91,47 @@
     if (trovati && chiesto === cerca.trim()) trovati = { eventi: [...trovati.eventi, ...p.eventi], altri: p.altri }
   }
 
+  // I campi non hanno i secondi: se non sono stati toccati, la data non va
+  // rimandata, altrimenti cambierebbe comunque.
+  function dataInvariata(evento: api.Evento): boolean {
+    const d = new Date(evento.quando)
+    return data === chiaveGiorno(d) && ora === nomeOra(d)
+  }
+
   async function salva() {
     const quando = componiData(data, ora, new Date())
-    const nuovo = await api.crea({ ...separaTag(riga), ...(quando && { quando: quando.toISOString() }) })
-    riga = data = ora = cerca = ''
+    let salvato: api.Evento
+    if (inModifica) {
+      const nuovaData = dataInvariata(inModifica) ? undefined : (quando ?? new Date()).toISOString()
+      salvato = await api.modifica(inModifica.id, { ...separaTag(riga), ...(nuovaData && { quando: nuovaData }) })
+    } else {
+      salvato = await api.crea({ ...separaTag(riga), ...(quando && { quando: quando.toISOString() }) })
+      cerca = ''
+    }
+    svuota()
     await ricarica()
     await tick()
-    document.getElementById(nuovo.id)?.scrollIntoView({ block: 'nearest' })
+    document.getElementById(salvato.id)?.scrollIntoView({ block: 'nearest' })
+  }
+
+  function svuota() {
+    riga = data = ora = ''
+    inModifica = null
+  }
+
+  function modifica(evento: api.Evento) {
+    const d = new Date(evento.quando)
+    inModifica = evento
+    riga = [evento.testo, ...evento.tag.map((t) => `#${t}`)].join(' ')
+    data = chiaveGiorno(d)
+    ora = nomeOra(d)
+    aperta = null
+    campoRiga.focus()
   }
 
   async function conserva(id: string) {
     await api.conserva(id)
+    if (inModifica?.id === id) svuota()
     aperta = null
     await ricarica()
   }
@@ -108,6 +141,7 @@
     await confermaElimina()
     daEliminare = evento
     aperta = null
+    if (inModifica?.id === evento.id) svuota()
     timerElimina = window.setTimeout(() => prova(confermaElimina), ATTESA_ANNULLA)
   }
 
@@ -164,6 +198,7 @@
     aperta={aperta === evento.id}
     apri={() => (aperta = aperta === evento.id ? null : evento.id)}
     conserva={() => prova(() => conserva(evento.id))}
+    modifica={() => modifica(evento)}
     elimina={() => prova(() => elimina(evento))}
   />
 {/snippet}
@@ -218,10 +253,19 @@
   {/if}
   {#if errore}<div class="avviso" role="alert">{errore}</div>{/if}
   <form onsubmit={(e) => { e.preventDefault(); prova(salva) }}>
-    <output>{interpretazione}</output>
-    <input class="riga" aria-label="Nuovo evento" placeholder="Scrivi qui… #tag" required maxlength="1000" bind:value={riga} />
+    <output>{inModifica ? 'Modifica. ' : ''}{interpretazione}</output>
+    <input
+      class="riga"
+      aria-label={inModifica ? 'Modifica evento' : 'Nuovo evento'}
+      placeholder="Scrivi qui… #tag"
+      required
+      maxlength="1000"
+      bind:value={riga}
+      bind:this={campoRiga}
+    />
     <input type="date" aria-label="Data, facoltativa" bind:value={data} />
     <input type="time" aria-label="Ora, facoltativa" bind:value={ora} />
     <button>Salva</button>
+    {#if inModifica}<button type="button" class="annulla" onclick={svuota}>Annulla</button>{/if}
   </form>
 </footer>

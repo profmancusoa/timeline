@@ -31,7 +31,13 @@ async function chiama<T>(metodo: string, percorso: string, corpo?: object): Prom
 
 export const elenca = (filtro: Record<string, string>) =>
   chiama<Pagina>('GET', `/eventi?${new URLSearchParams(filtro)}`)
-export const crea = (dati: { testo: string; tag: string[]; quando?: string }) =>
-  chiama<Evento>('POST', '/eventi', dati)
+export interface Dati {
+  testo: string
+  tag: string[]
+  quando?: string
+}
+
+export const crea = (dati: Dati) => chiama<Evento>('POST', '/eventi', dati)
+export const modifica = (id: string, dati: Dati) => chiama<Evento>('PATCH', `/eventi/${id}`, dati)
 export const conserva = (id: string) => chiama<Evento>('POST', `/eventi/${id}/conserva`)
 export const elimina = (id: string) => chiama<void>('DELETE', `/eventi/${id}`)

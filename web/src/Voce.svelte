@@ -9,9 +9,10 @@
     aperta: boolean
     apri: () => void
     conserva: () => void
+    modifica: () => void
     elimina: () => void
   }
-  let { evento, giorno, adesso, aperta, apri, conserva, elimina }: Props = $props()
+  let { evento, giorno, adesso, aperta, apri, conserva, modifica, elimina }: Props = $props()
 
   const quando = $derived(new Date(evento.quando))
   const daFare = $derived(evento.stato === 'aperto')
@@ -39,6 +40,7 @@
     {#if aperta}
       <div class="azioni">
         {#if daFare}<button class="conserva" onclick={conserva}>Conserva</button>{/if}
+        <button onclick={modifica}>Modifica</button>
         <button onclick={elimina}>Elimina</button>
       </div>
     {/if}
