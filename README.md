@@ -65,7 +65,22 @@ docker image ls | grep 1.0.0
 `allegati` e `timeline.db`. `docker image ls` deve mostrare le stesse due immagini
 del passo 1.
 
-**4. Raspberry: avviare**
+**4. Raspberry: controllare che le porte siano libere**
+
+```sh
+sudo ss -ltnp | grep -E ':(3000|8080) '
+```
+
+Se non mostra nulla, sono libere. Altrimenti si scelgono altre porte, verificate
+allo stesso modo, in un file `.env` nella cartella `timeline`. Resta valido anche
+dopo gli aggiornamenti:
+
+```sh
+PORTA_API=3001   # al posto di 3000, solo interna
+PORTA=8090       # al posto di 8080, quella della pagina
+```
+
+**5. Raspberry: avviare**
 
 ```sh
 docker compose up -d
@@ -74,7 +89,7 @@ docker compose ps
 
 I container nascono qui. Quando `api` è `healthy`, la pagina risponde su
 `http://raspberry:8080`, dalla tailnet e dalla rete di casa, **senza password**.
-L'API ascolta solo dentro il Raspberry, sulla porta 3000.
+L'API ascolta solo dentro il Raspberry.
 
 ### Aggiornare
 
@@ -113,7 +128,8 @@ aggiornamento può aver convertito a un formato nuovo.
 - `exec format error`: il sistema è a 32 bit; `uname -m` deve rispondere `aarch64`.
 - Errore sul database nei log: `dati/` deve appartenere all'utente con id 1000,
   `sudo chown -R 1000:1000 dati`.
-- Porta occupata: creare `timeline/.env` con `PORTA=8090` (pagina) o `PORTA_API=3001`.
+- `EADDRINUSE` nei log di `api`, o `Address in use` in quelli di `web`: porta
+  occupata, vedi il passo 4 della prima installazione.
 - Altro: `docker compose logs`.
 
 ## API
