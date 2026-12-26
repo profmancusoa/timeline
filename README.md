@@ -1,5 +1,10 @@
 # Timeline
 
+I task e la loro storia su un'unica linea del tempo: sopra "Adesso" quello che c'è
+da fare, sotto quello che è già successo.
+
+![Timeline, ricerca e inserimento su telefono; sotto, la versione per computer](anteprima.png)
+
 Cosa fa l'app: `SPEC.md`. L'API è in `server/`, la pagina web in `web/`.
 
 ## Sviluppo
