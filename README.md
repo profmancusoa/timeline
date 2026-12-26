@@ -19,6 +19,35 @@ Le modifiche in `server/src` e `web/src` si applicano da sole. Dopo una modifica
 
 I dati stanno in `dati/`: `timeline.db` e la cartella `allegati/`.
 
+## Raspberry
+
+Sul Raspberry (sistema a 64 bit, con Docker) vanno solo le due immagini e il
+compose. Si costruisce tutto sul PC; `utente@raspberry` è l'accesso SSH.
+
+La prima volta, per copiare anche il registro del PC:
+
+```sh
+ssh utente@raspberry mkdir -p timeline
+scp compose.produzione.yaml utente@raspberry:timeline/compose.yaml
+docker compose stop api          # così la copia del registro è completa
+scp -r dati utente@raspberry:timeline/
+docker compose start api
+```
+
+Per installare e per ogni aggiornamento:
+
+```sh
+docker compose -f compose.produzione.yaml build
+docker save timeline-api:produzione timeline-web:produzione | gzip | ssh utente@raspberry 'gunzip | docker load'
+ssh utente@raspberry 'cd timeline && docker compose up -d'
+```
+
+La pagina risponde su `http://raspberry:8080`, dalla tailnet e dalla rete di
+casa, **senza password**. L'API ascolta solo dentro il Raspberry, sulla porta 3000.
+Se le porte sono occupate, si cambiano in `timeline/.env`: `PORTA` e `PORTA_API`.
+
+La cartella `dati/` deve appartenere all'utente con id 1000.
+
 ## API
 
 Date in ISO 8601 con fuso (`2026-12-27T16:30:00+01:00`); in risposta sono in UTC.

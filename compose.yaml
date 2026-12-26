@@ -17,7 +17,9 @@ services:
       start_interval: 1s
 
   web:
-    build: web
+    build:
+      context: web
+      target: sviluppo
     init: true
     depends_on:
       api:

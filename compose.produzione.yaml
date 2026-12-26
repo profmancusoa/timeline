@@ -1,0 +1,41 @@
+# Usato in due modi (vedi README):
+# - sul PC, per costruire le due immagini
+# - sul Raspberry, copiato come compose.yaml, per avviarle
+name: timeline-produzione
+
+x-comune: &comune
+  platform: ${PIATTAFORMA:-linux/arm64}
+  pull_policy: never # le immagini arrivano dal PC
+  restart: unless-stopped
+  network_mode: host # raggiungibile dalla tailnet e dalla rete di casa
+  logging:
+    driver: json-file
+    options: { max-size: 5m, max-file: "2" }
+
+services:
+  api:
+    <<: *comune
+    image: timeline-api:produzione
+    build: { context: server, target: produzione }
+    init: true
+    environment:
+      INDIRIZZO: 127.0.0.1 # da fuori si passa solo dalla pagina web
+      PORTA: ${PORTA_API:-3000}
+    volumes:
+      - ./dati:/dati
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORTA + '/api/salute').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 60s
+      start_period: 30s
+      start_interval: 2s
+
+  web:
+    <<: *comune
+    image: timeline-web:produzione
+    build: { context: web, target: produzione }
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PORTA: ${PORTA:-8080}
+      API: http://127.0.0.1:${PORTA_API:-3000}

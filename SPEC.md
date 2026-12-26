@@ -98,14 +98,14 @@ Regole:
 - Mostra i risultati su una linea del tempo, dal più recente, con la data in evidenza.
 - La distanza tra i risultati riflette il tempo trascorso.
 
-## Architettura (proposta)
+## Architettura
 
-- **Server:** Raspberry Pi 4 di casa, raggiungibile solo tramite Tailscale. Nulla è esposto su internet.
+- **Server:** Raspberry Pi 4 di casa, raggiungibile da Tailscale e dalla rete di casa. Nulla è esposto su internet.
 - **Dati:** database SQLite e una cartella per gli allegati.
 - **Linguaggio:** TypeScript ovunque; un po' di Kotlin solo per gli allarmi Android.
 - **Programma server:** Node.js con Fastify, in un container Docker sia sul PC sia sul Raspberry.
 - **Interfaccia:** Svelte.
-- **Web:** una web app servita dal Raspberry, in HTTPS tramite `tailscale serve`.
+- **Web:** una web app servita dal Raspberry in HTTP, da un container separato (nginx) che inoltra le richieste al server.
 - **Android:** la stessa web app impacchettata con Capacitor, con allarmi nativi.
 - **Allarmi:** programmati sul telefono, così suonano anche con Raspberry o rete non raggiungibili.
 - **Offline:** il telefono conserva una copia locale e sincronizza appena possibile.
