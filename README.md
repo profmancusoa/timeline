@@ -179,7 +179,7 @@ personale; per distribuire l'app ne serve una propria, protetta da password.
 Per scaricarla dal telefono, sulla stessa rete Wi-Fi del PC:
 
 ```sh
-docker run --rm -p 8000:80 -v "$PWD/app/build/outputs/apk/release":/usr/share/nginx/html:ro nginx
+python3 -m http.server -d app/build/outputs/apk/release
 ```
 
 e dal telefono si apre `http://IP-DEL-PC:8000/app-release.apk`. Per ogni aggiornamento
