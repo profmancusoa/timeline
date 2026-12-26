@@ -1,0 +1,40 @@
+# Timeline
+
+Cosa fa l'app: `SPEC.md`. Finora esiste solo l'API, in `server/`.
+
+## Sviluppo
+
+Serve solo Docker.
+
+```sh
+docker compose up -d --build            # avvia su http://localhost:3000
+docker compose logs -f                  # log
+docker compose run --rm api npm test    # test
+docker compose run --rm api npm run tipi  # controllo dei tipi
+docker compose down                     # ferma (i dati restano)
+```
+
+Le modifiche in `server/src` si applicano da sole. Dopo una modifica a
+`package.json` serve di nuovo `--build`.
+
+I dati stanno in `dati/`: `timeline.db` e la cartella `allegati/`.
+
+## API
+
+Date in ISO 8601 con fuso (`2026-12-27T16:30:00+01:00`); in risposta sono in UTC.
+
+| Richiesta | Cosa fa |
+|---|---|
+| `POST /api/eventi` | Crea: `testo`, e facoltativi `quando` (se manca: adesso), `nota`, `tag` |
+| `GET /api/eventi` | Elenca. Parametri: `prima`, `dopo`, `cerca`, `stato`, `limite` |
+| `GET /api/eventi/:id` | Legge un evento |
+| `PATCH /api/eventi/:id` | Modifica gli stessi campi della creazione |
+| `DELETE /api/eventi/:id` | Elimina, allegati compresi |
+| `POST /api/eventi/:id/conserva` | Chiude il task: diventa registro con la data di adesso |
+| `POST /api/eventi/:id/rinvia` | Uno tra `minuti`, `a` (`stasera`, `domani`), `quando` |
+| `POST /api/eventi/:id/allegati` | Carica un file (multipart, massimo 25 MB) |
+| `GET`, `DELETE /api/allegati/:id` | Apre o elimina un allegato |
+| `GET /api/tag?inizia=de` | Suggerisce i tag, dal più usato |
+
+Se un elenco continua, `altri` contiene il valore da passare in `prima` (o in
+`dopo`, se si sta andando verso il futuro).
