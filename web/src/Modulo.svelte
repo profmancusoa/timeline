@@ -9,8 +9,9 @@
     adesso: Date
     salvato: (evento: api.Evento, nuovo: boolean) => Promise<void>
     prova: (azione: () => Promise<void>) => Promise<void>
+    chiudi: (() => void) | null // null se il modulo è sempre visibile
   }
-  let { adesso, salvato, prova }: Props = $props()
+  let { adesso, salvato, prova, chiudi }: Props = $props()
 
   const MASSIMO = 25 * 1024 * 1024
   const VUOTO = {
@@ -77,6 +78,8 @@
     if (campi.ripeti.length) correggi({ ripeti: [] })
   }
 
+  export const scrivi = () => campo.focus()
+
   export function modifica(evento: api.Evento, ambito: api.Ambito) {
     if (!inModifica) sospesa = $state.snapshot(bozza) as typeof VUOTO
     const d = new Date(evento.quando)
@@ -93,7 +96,7 @@
   }
 
   export function lascia(id: string) {
-    if (inModifica?.evento.id === id) svuota()
+    if (inModifica?.evento.id === id) annulla()
   }
 
   function svuota() {
@@ -101,6 +104,12 @@
     sospesa = null
     inModifica = null
     suggeriti = []
+  }
+
+  // Chiudendo un evento nuovo, ciò che si è scritto resta per dopo.
+  function annulla() {
+    if (inModifica) svuota()
+    chiudi?.()
   }
 
   async function salva() {
@@ -136,6 +145,7 @@
       const file = bozza.file
       const nuovo = !inModifica
       svuota()
+      chiudi?.()
       const errori: string[] = []
       for (const f of file) await api.allega(evento.id, f).catch((e) => errori.push(`${f.name}: ${e.message}`))
       await salvato(evento, nuovo)
@@ -176,6 +186,9 @@
       <button type="button" class="lieve" aria-pressed={mostraRipeti} onclick={() => (mostraRipeti ? togliRipeti() : (bozza.conRipeti = true))}>Ripeti</button>
     {/if}
     <button type="button" class="lieve" aria-pressed={bozza.conNota} onclick={() => (bozza.conNota = !bozza.conNota)}>Nota</button>
+    {#if inModifica || chiudi}
+      <button type="button" class="lieve" onclick={annulla}>{inModifica ? 'Annulla' : 'Chiudi'}</button>
+    {/if}
   </div>
 
   {#if mostraRipeti}
@@ -239,6 +252,5 @@
     {/if}
     <input type="time" id="ora" aria-label="Ora, facoltativa" value={campi.ora} onchange={(e) => correggi({ ora: e.currentTarget.value })} />
     <button class="salva" disabled={salvataggio}>Salva</button>
-    {#if inModifica}<button type="button" class="lieve" onclick={svuota}>Annulla</button>{/if}
   </div>
 </form>

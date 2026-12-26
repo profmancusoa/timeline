@@ -35,6 +35,7 @@
   let scegliData = $state<HTMLInputElement>()
   let fascia = $state<HTMLElement>()
   let modulo: Modulo
+  let moduloAperto = $state(false) // conta solo su schermi piccoli
   const largo = new MediaQuery('min-width: 1000px')
 
   const nascosti = $derived(eliminazione?.nascosti ?? new Set<string>())
@@ -184,6 +185,12 @@
     document.getElementById(evento.id)?.scrollIntoView({ block: 'nearest' })
   }
 
+  async function apriModulo(azione: () => void) {
+    moduloAperto = true
+    await tick() // un campo nascosto non può ricevere il cursore
+    azione()
+  }
+
   async function chiudi(evento: api.Evento, azione: Promise<unknown>) {
     await azione
     aperta = null
@@ -283,7 +290,7 @@
       conserva={() => prova(() => chiudi(evento, api.conserva(evento.id)))}
       rinvia={(r) => prova(() => chiudi(evento, api.rinvia(evento.id, r)))}
       modifica={(ambito) => {
-        modulo.modifica(evento, ambito)
+        apriModulo(() => modulo.modifica(evento, ambito))
         if (!largo.current) aperta = null
       }}
       elimina={(ambito) => prova(() => elimina(evento, ambito))}
@@ -357,9 +364,16 @@
   </main>
 
   <footer>
-    {#if !trovati && direzione}
-      <button class="vai-adesso" onclick={vaiAdesso}>{direzione === 'su' ? '↑' : '↓'} Adesso</button>
-    {/if}
+    <div class="galleggianti">
+      {#if !trovati && direzione}
+        <button class="vai-adesso" onclick={vaiAdesso}>{direzione === 'su' ? '↑' : '↓'} Adesso</button>
+      {/if}
+      {#if !largo.current && !moduloAperto}
+        <button class="nuovo" aria-label="Aggiungi" onclick={() => apriModulo(modulo.scrivi)}>
+          <svg viewBox="0 0 24 24" width="28" height="28" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+      {/if}
+    </div>
     {#if eliminazione}
       <div class="avviso" role="status">
         <span>{eliminazione.testo}</span>
@@ -372,7 +386,15 @@
         <button onclick={() => (errore = '')}>Chiudi</button>
       </div>
     {/if}
-    <Modulo bind:this={modulo} {adesso} {salvato} {prova} />
+    <div hidden={!largo.current && !moduloAperto}>
+      <Modulo
+        bind:this={modulo}
+        {adesso}
+        {salvato}
+        {prova}
+        chiudi={largo.current ? null : () => (moduloAperto = false)}
+      />
+    </div>
   </footer>
 </div>
 

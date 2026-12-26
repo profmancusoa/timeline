@@ -33,7 +33,7 @@ Un evento contiene: testo, data e ora, tag, nota, allegati, eventuale ricorrenza
 
 ## Inserimento
 
-Una sola riga di testo, sempre visibile in fondo alla schermata.
+Una sola riga di testo in fondo alla schermata. Su telefono si apre con il pulsante **+** e si richiude dopo il salvataggio; su computer è sempre visibile.
 
 | Testo scritto | Risultato |
 |---|---|

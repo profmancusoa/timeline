@@ -170,11 +170,13 @@ ul { margin: 0; padding: 0; list-style: none; }
   background: currentColor;
 }
 
-footer { position: relative; background: var(--base); padding: 8px var(--lato) 16px; }
+footer { position: relative; background: var(--base); padding: 0 var(--lato); }
+footer > :not(.galleggianti, [hidden]) { margin-block: 8px 12px; }
+main > section:last-child { padding-bottom: 88px; } /* spazio per il pulsante + */
 .modulo { display: flex; flex-direction: column; gap: 8px; }
 .modulo > div { display: flex; gap: 8px; }
 .stato { align-items: center; justify-content: flex-end; flex-wrap: wrap; row-gap: 0; }
-output { flex: 1 1 200px; font-size: 14px; font-weight: 600; }
+output { flex: 1 1 100%; font-size: 14px; font-weight: 600; }
 .lieve { height: 40px; padding: 0 8px; border: 0; background: none; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .lieve[aria-pressed='true'] { text-decoration-color: var(--accento); text-decoration-thickness: 3px; }
 
@@ -193,25 +195,31 @@ textarea { height: auto; padding: 10px 14px; resize: vertical; }
 .scelti li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .scelti small { display: inline; flex: 1; }
 
-.vai-adesso {
+.galleggianti {
   position: absolute;
   right: var(--lato);
-  bottom: calc(100% + 14px);
+  bottom: calc(100% + 16px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.galleggianti button {
   height: 48px;
   padding: 0 20px;
   border: 0;
-  border-radius: 24px;
+  border-radius: 28px;
   background: var(--accento);
   color: #1c0d08;
   font-weight: 700;
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
 }
+.galleggianti .nuovo { width: 56px; height: 56px; padding: 0; display: grid; place-items: center; }
+
 .avviso {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
   padding: 8px 14px;
   border-radius: 12px;
   background: var(--scuro);
@@ -229,5 +237,6 @@ aside .dettaglio { margin-top: 18px; }
   :root { --lato: 32px; }
 }
 @media (min-width: 1000px) {
+  output { flex-basis: 200px; }
   article.aperta .contenuto { background: rgb(127 153 158 / 0.22); border-radius: 10px; margin: 0 0 8px -8px; padding: 0 8px; }
 }
