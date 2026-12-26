@@ -1,6 +1,7 @@
 # Usato in due modi (vedi README):
 # - sul PC, per costruire le due immagini
 # - sul Raspberry, copiato come compose.yaml, per avviarle
+# La versione è il tag delle due immagini: va aumentata, uguale, a ogni rilascio.
 name: timeline-produzione
 
 x-comune: &comune
@@ -15,7 +16,7 @@ x-comune: &comune
 services:
   api:
     <<: *comune
-    image: timeline-api:produzione
+    image: timeline-api:1.0.0
     build: { context: server, target: produzione }
     init: true
     environment:
@@ -31,7 +32,7 @@ services:
 
   web:
     <<: *comune
-    image: timeline-web:produzione
+    image: timeline-web:1.0.0
     build: { context: web, target: produzione }
     depends_on:
       api:

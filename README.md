@@ -28,8 +28,11 @@ compose. Si costruisce tutto sul PC. Negli esempi `pi@raspberry` è l'accesso SS
 
 ```sh
 docker compose -f compose.produzione.yaml build
-docker save timeline-api:produzione timeline-web:produzione | gzip > /tmp/timeline.tar.gz
+docker save $(docker compose -f compose.produzione.yaml config --images) | gzip > /tmp/timeline.tar.gz
 ```
+
+La versione delle immagini (per esempio `timeline-api:1.0.0`) è scritta in
+`compose.produzione.yaml`.
 
 ### 2. Sul PC: copiare i file
 
@@ -69,14 +72,21 @@ Raspberry, sulla porta 3000.
 
 ### Aggiornare
 
-Ripetere i passi 1, 2 (**senza `dati`**) e 3. `docker image prune` elimina poi le
-immagini rimaste senza nome, comprese quelle di altri progetti.
+Aumentare la versione delle due immagini in `compose.produzione.yaml`, poi
+ripetere i passi 1, 2 (**senza `dati`**) e 3.
+
+Le versioni vecchie restano sul Raspberry. `docker compose ps` mostra quella in
+uso, `docker image ls | grep timeline` tutte. Per tornare indietro si rimette il
+numero precedente in `timeline/compose.yaml` e si rilancia `docker compose up -d`:
+vale per il programma, non per il registro, che un aggiornamento può aver
+convertito a un formato nuovo. Per eliminare una versione:
+`docker image rm timeline-api:1.0.0 timeline-web:1.0.0`.
 
 In alternativa, tutto dal PC e senza file intermedio:
 
 ```sh
 docker compose -f compose.produzione.yaml build
-docker save timeline-api:produzione timeline-web:produzione | gzip | ssh pi@raspberry 'gunzip | docker load'
+docker save $(docker compose -f compose.produzione.yaml config --images) | gzip | ssh pi@raspberry 'gunzip | docker load'
 scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
 ssh pi@raspberry 'cd timeline && docker compose up -d'
 ```
