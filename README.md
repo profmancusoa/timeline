@@ -179,3 +179,7 @@ Date in ISO 8601 con fuso (`2026-12-27T16:30:00+01:00`); in risposta sono in UTC
 
 Se un elenco continua, `altri` contiene il valore da passare in `prima` (o in
 `dopo`, se si sta andando verso il futuro).
+
+## Licenza
+
+[MIT](LICENSE)
