@@ -168,20 +168,21 @@ scarica l'Android SDK e costruendo se ne accetta la [licenza](https://developer.
 ```sh
 cd android
 mkdir -p chiavi
-docker compose run --rm --build app    # costruisce app/build/outputs/apk/debug/app-debug.apk
+docker compose run --rm --build app    # costruisce app/build/outputs/apk/release/app-release.apk
 docker compose run --rm app gradle --no-daemon testDebugUnitTest   # test
 ```
 
-La chiave che firma l'app nasce in `android/chiavi/`, fuori da git. Va conservata:
-senza, per aggiornare l'app bisogna prima disinstallarla.
+La chiave che firma l'app nasce in `android/chiavi/debug.keystore`, fuori da git. Va
+conservata: senza, per aggiornare l'app bisogna prima disinstallarla. Va bene per uso
+personale; per distribuire l'app ne serve una propria, protetta da password.
 
 Per scaricarla dal telefono, sulla stessa rete Wi-Fi del PC:
 
 ```sh
-docker run --rm -p 8000:80 -v "$PWD/app/build/outputs/apk/debug":/usr/share/nginx/html:ro nginx
+docker run --rm -p 8000:80 -v "$PWD/app/build/outputs/apk/release":/usr/share/nginx/html:ro nginx
 ```
 
-e dal telefono si apre `http://IP-DEL-PC:8000/app-debug.apk`. Per ogni aggiornamento
+e dal telefono si apre `http://IP-DEL-PC:8000/app-release.apk`. Per ogni aggiornamento
 va aumentato `versionCode` in `app/build.gradle.kts`.
 
 Al primo avvio l'app chiede l'indirizzo del server, che resta solo sul telefono. Le

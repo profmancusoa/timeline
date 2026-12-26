@@ -7,6 +7,6 @@ services:
     volumes:
       - .:/app
       - cache:/cache
-    command: gradle --no-daemon assembleDebug
+    command: gradle --no-daemon assembleRelease
 volumes:
   cache:
