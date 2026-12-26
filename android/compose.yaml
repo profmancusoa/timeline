@@ -1,0 +1,12 @@
+name: timeline-android
+services:
+  app:
+    image: timeline-android
+    build: .
+    user: "1000:1000"
+    volumes:
+      - .:/app
+      - cache:/cache
+    command: gradle --no-daemon assembleDebug
+volumes:
+  cache:

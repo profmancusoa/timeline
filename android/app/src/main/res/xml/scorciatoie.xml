@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="impostazioni" android:shortcutShortLabel="@string/impostazioni" android:icon="@mipmap/icona">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.profmancusoa.timeline.ImpostazioniActivity"
+            android:targetPackage="io.github.profmancusoa.timeline" />
+    </shortcut>
+</shortcuts>

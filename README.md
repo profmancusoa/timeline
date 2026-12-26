@@ -5,7 +5,8 @@ da fare, sotto quello che è già successo.
 
 ![Timeline, ricerca e inserimento su telefono; sotto, la versione per computer](anteprima.png)
 
-Cosa fa l'app: `SPEC.md`. L'API è in `server/`, la pagina web in `web/`.
+Cosa fa l'app: `SPEC.md`. L'API è in `server/`, la pagina web in `web/`, l'app
+Android con gli allarmi in `android/`.
 
 ## Sviluppo
 
@@ -157,6 +158,40 @@ aggiornamento può aver convertito a un formato nuovo.
 - `EADDRINUSE` nei log di `api`, o `Address in use` in quelli di `web`: porta
   occupata, vedi il passo 4 della prima installazione.
 - Altro: `docker compose logs`.
+
+## App Android
+
+Mostra la pagina del server e fa suonare i task, anche senza rete. Serve Android 12
+o successivo. Si costruisce con Docker, senza installare altro; la prima volta
+scarica l'Android SDK e costruendo se ne accetta la [licenza](https://developer.android.com/studio/terms).
+
+```sh
+cd android
+mkdir -p chiavi
+docker compose run --rm --build app    # costruisce app/build/outputs/apk/debug/app-debug.apk
+docker compose run --rm app gradle --no-daemon testDebugUnitTest   # test
+```
+
+La chiave che firma l'app nasce in `android/chiavi/`, fuori da git. Va conservata:
+senza, per aggiornare l'app bisogna prima disinstallarla.
+
+Per scaricarla dal telefono, sulla stessa rete Wi-Fi del PC:
+
+```sh
+docker run --rm -p 8000:80 -v "$PWD/app/build/outputs/apk/debug":/usr/share/nginx/html:ro nginx
+```
+
+e dal telefono si apre `http://IP-DEL-PC:8000/app-debug.apk`. Per ogni aggiornamento
+va aumentato `versionCode` in `app/build.gradle.kts`.
+
+Al primo avvio l'app chiede l'indirizzo del server, che resta solo sul telefono. Le
+impostazioni si riaprono tenendo premuta l'icona: contengono anche una prova
+dell'allarme e un registro per capire che cosa non va.
+
+Alcuni produttori bloccano le app in background. Su Xiaomi servono: avvio automatico
+attivo, risparmio energetico su "Nessuna restrizione", "Mostra su schermata di blocco"
+e "Finestre pop-up in background" consentiti, "Sospendi attività app se inutilizzata"
+disattivato.
 
 ## API
 

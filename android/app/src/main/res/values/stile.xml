@@ -1,0 +1,19 @@
+<resources>
+    <string name="impostazioni">Impostazioni</string>
+    <color name="scuro">#12343B</color>
+    <color name="icona">#4A35AC</color>
+    <color name="accento">#FF6A45</color>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/scuro</item>
+        <item name="android:colorAccent">@color/accento</item>
+        <item name="android:statusBarColor">@color/scuro</item>
+        <item name="android:navigationBarColor">@color/scuro</item>
+    </style>
+    <style name="TemaAllarme" parent="Tema">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+</resources>

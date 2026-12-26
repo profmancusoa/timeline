@@ -1,6 +1,6 @@
 # Timeline: specifica
 
-Stato: bozza del 26 dicembre 2026. Sviluppate: API e web app, cioè la fase 1 più le ricorrenze (vedi `README.md`). Le scelte fatte durante lo sviluppo sono in `DECISIONI.md`.
+Stato: bozza del 26 dicembre 2026. Sviluppate: API, web app con le ricorrenze e app Android con gli allarmi (vedi `README.md`). Le scelte fatte durante lo sviluppo sono in `DECISIONI.md`.
 
 Le voci segnate con **(proposta)** sono state suggerite durante la discussione ma non confermate esplicitamente.
 
@@ -65,12 +65,13 @@ Regole:
 - Un task si può chiudere anche prima che suoni: lo si apre e si preme *Conserva* o *Elimina*. L'allarme non suona più.
 - Se due allarmi suonano insieme, si vedono uno alla volta, in ordine di orario.
 - Non si può zittire un allarme senza scegliere.
-- Senza risposta, l'allarme si rinvia da solo di 30 minuti, finché non si sceglie.
+- Senza risposta, l'allarme si rinvia da solo di 15 minuti, finché non si sceglie.
 - Fascia di silenzio 22:00-7:00, valida solo per i rinvii automatici, che riprendono alle 7:00. Un allarme impostato in quella fascia suona comunque.
 - Con *Conserva*, la data registrata è il momento in cui si preme, correggibile a mano. **(proposta)**
 - Dopo *Elimina* l'eliminazione è definitiva, salvo un "Annulla" disponibile per qualche secondo. **(proposta)**
 - Il numero di rinvii è visibile sul task ("Rinviato 3 volte"). **(proposta)**
-- Senza risposta, l'allarme suona per un minuto prima del rinvio automatico. In silenzioso vibra soltanto. **(proposta)**
+- L'allarme vibra e fa lampeggiare lo schermo per 30 secondi, poi suona per altri 15, sempre più forte. In silenzioso non suona. Senza risposta si ferma fino al rinvio automatico.
+- Il rinvio automatico non sposta il task: sulla timeline resta "Scaduto" alla sua ora.
 
 ## Ricorrenze
 
@@ -106,9 +107,9 @@ Regole:
 - **Programma server:** Node.js con Fastify, in un container Docker sia sul PC sia sul Raspberry.
 - **Interfaccia:** Svelte.
 - **Web:** una web app servita dal Raspberry in HTTP, da un container separato (nginx) che inoltra le richieste al server.
-- **Android:** la stessa web app impacchettata con Capacitor, con allarmi nativi.
+- **Android:** un'app in Kotlin che mostra la pagina del server e gestisce gli allarmi. L'indirizzo del server si scrive nell'app.
 - **Allarmi:** programmati sul telefono, così suonano anche con Raspberry o rete non raggiungibili.
-- **Offline:** il telefono conserva una copia locale e sincronizza appena possibile.
+- **Offline:** il telefono conserva i task aperti e le risposte agli allarmi, che consegna appena possibile. La timeline e l'inserimento richiedono la rete.
 - **Backup:** non è compito dell'applicazione. Vanno copiati `timeline.db` e `allegati/`, con uno strumento esterno.
 
 Rischio noto: un task creato dal computer deve raggiungere il telefono prima di poter suonare. Android può ritardare la sincronizzazione in background, quindi un allarme a pochi minuti potrebbe saltare. Da valutare una notifica push dal Raspberry, per esempio con ntfy.
@@ -121,13 +122,13 @@ Rischio noto: un task creato dal computer deve raggiungere il telefono prima di 
 
 ## Fuori dalla prima versione
 
-- Allarmi funzionanti (fase 2)
 - Google Calendar (fase 3)
 - Uso da parte di più persone
 - iPhone
 
 ## Da riprendere più avanti
 
+- App Android: timeline e inserimento senza rete, condivisione di un file verso l'app.
 - Accesso con password: per ora no, basta la protezione di Tailscale.
 - Ricerca tollerante agli errori di battitura (`denitista` → `dentista`).
 
