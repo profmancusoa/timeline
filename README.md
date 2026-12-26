@@ -4,7 +4,7 @@ Cosa fa l'app: `SPEC.md`. L'API è in `server/`, la pagina web in `web/`.
 
 ## Sviluppo
 
-Serve solo Docker. La prima volta: `mkdir -p dati backup`.
+Serve solo Docker. La prima volta: `mkdir dati`.
 
 ```sh
 docker compose up -d --build            # avvia: pagina su http://localhost:5173, API su :3000
@@ -18,24 +18,6 @@ Le modifiche in `server/src` e `web/src` si applicano da sole. Dopo una modifica
 `package.json` serve di nuovo `--build`.
 
 I dati stanno in `dati/`: `timeline.db` e la cartella `allegati/`.
-
-## Backup
-
-Ogni giorno in cui l'API è accesa, `backup/` riceve una copia del database
-(`timeline-AAAA-MM-GG.db`, le ultime 30) e gli allegati nuovi. Gli allegati
-eliminati dall'app restano nel backup.
-
-La cartella è sullo stesso disco: per proteggersi da un guasto va copiata altrove.
-
-Per ripristinare una copia:
-
-```sh
-docker compose stop api
-mv dati dati-vecchi && mkdir dati
-cp backup/timeline-AAAA-MM-GG.db dati/timeline.db
-cp -r backup/allegati dati/allegati
-docker compose start api
-```
 
 ## API
 

@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, test } from 'node:test'
 import { creaApp } from '../src/app.ts'
-import { faiBackup } from '../src/backup.ts'
 
 let app: Awaited<ReturnType<typeof creaApp>>
 let dati: string
@@ -41,26 +39,33 @@ async function allega(id: string) {
   assert.equal((await app.inject({ method: 'POST', url: `/api/eventi/${id}/allegati`, payload: form })).statusCode, 201)
 }
 
-test('una serie genera tutti gli eventi, a pagine', async () => {
+test('una serie si vede per 3 mesi, che avanzano con il tempo', async () => {
   const primo = await anna()
   assert.equal(locale(primo), '2026-12-29 16:30')
   assert.deepEqual(primo.ripeti, [2])
   await crea({ testo: 'Lontano', quando: '2028-01-05T10:00:00+01:00' })
   const visti: E[] = []
-  let dopo = '1970-01-01'
-  while (visti.length < 60) {
-    const { corpo } = await chiama('GET', `/api/eventi?stato=aperto&limite=7&dopo=${encodeURIComponent(dopo)}`)
+  let dopo: string | null = '1970-01-01'
+  while (dopo) {
+    const { corpo } = await chiama('GET', `/api/eventi?stato=aperto&limite=4&dopo=${encodeURIComponent(dopo)}`)
     visti.push(...corpo.eventi)
     dopo = corpo.altri
   }
-  assert.deepEqual(visti.map((e) => e.quando), visti.map((e) => e.quando).toSorted())
-  const serie = visti.filter((e) => e.testo === 'Prendere Anna')
-  assert.ok(serie.every((e) => new Date(e.quando).getDay() === 2 && locale(e).endsWith('16:30'))) // anche d'estate
-  assert.equal(visti.length - serie.length, 1)
-  for (let i = 1; i < serie.length; i++) {
-    const giorni = (Date.parse(serie[i]!.quando) - Date.parse(serie[i - 1]!.quando)) / 86_400_000
-    assert.equal(Math.round(giorni), 7)
+  assert.equal(visti.pop()!.testo, 'Lontano')
+  assert.equal(visti.length, 13)
+  assert.equal(locale(visti.at(-1)!), '2027-03-23 16:30')
+  for (const [i, e] of visti.entries()) {
+    const atteso = new Date(2026, 11, 29 + 7 * i, 16, 30)
+    assert.equal(e.quando, atteso.toISOString())
   }
+  adesso = new Date('2027-01-20T10:00:00+01:00')
+  const dopoUnMese = (await aperti(50)).filter((e) => e.testo !== 'Lontano')
+  assert.equal(locale(dopoUnMese.at(-1)!), '2027-04-13 16:30') // con l'ora legale
+})
+
+test('una serie può iniziare oltre i 3 mesi', async () => {
+  const e = await crea({ testo: 'Corso', quando: '2027-09-06T18:00:00+02:00', ripeti: [1] })
+  assert.equal(locale(e), '2027-09-06 18:00')
 })
 
 test("se l'ora di oggi è già passata si parte dal turno dopo", async () => {
@@ -135,36 +140,15 @@ test('termina la ricorrenza e conserva quanto già registrato', async () => {
   assert.equal((await chiama('DELETE', `/api/eventi/${primo.id}?ambito=successive`)).codice, 409)
 })
 
-test('la ricerca mostra di una serie solo il prossimo turno', async () => {
+test('la ricerca mostra tutti i turni', async () => {
   const primo = await anna()
   await chiama('POST', `/api/eventi/${primo.id}/conserva`)
   const { eventi } = (await chiama('GET', '/api/eventi?cerca=anna')).corpo
-  assert.deepEqual(eventi.map((e: E) => e.stato), ['aperto', 'registrato'])
-  assert.equal(locale(eventi[0]), '2027-01-05 16:30')
+  assert.equal(eventi.length, 13)
+  assert.equal(eventi.filter((e: E) => e.stato === 'aperto').length, 12)
 })
 
-test('rinviare un task non ancora scaduto parte dalla sua ora', async () => {
+test('il rinvio in minuti parte sempre da adesso', async () => {
   const { id } = await crea({ testo: 'x', quando: '2026-12-26T16:30:00+01:00' })
-  const r = await chiama('POST', `/api/eventi/${id}/rinvia`, { minuti: 30 })
-  assert.equal(locale(r.corpo), '2026-12-26 17:00')
-  const tardi = await crea({ testo: 'x', quando: '2026-12-26T21:00:00+01:00' })
-  assert.equal((await chiama('POST', `/api/eventi/${tardi.id}/rinvia`, { a: 'stasera' })).codice, 409)
-})
-
-test('backup: una copia al giorno, leggibile, le ultime 30', async () => {
-  await crea({ testo: 'importante' })
-  const db = new DatabaseSync(join(dati, 'timeline.db'))
-  const da = join(dati, 'allegati')
-  const a = join(dati, 'copie')
-  writeFileSync(join(da, 'ricevuta'), 'x')
-  for (let g = 1; g <= 32; g++) await faiBackup(db, da, a, new Date(2027, 0, g, 12))
-  await faiBackup(db, da, a, new Date(2027, 1, 1, 18))
-  db.close()
-  const copie = readdirSync(a).filter((n) => n.endsWith('.db')).sort()
-  assert.equal(copie.length, 30)
-  assert.equal(copie.at(-1), 'timeline-2027-02-01.db')
-  assert.deepEqual(readdirSync(join(a, 'allegati')), ['ricevuta'])
-  const copia = new DatabaseSync(join(a, copie[0]!))
-  assert.equal(copia.prepare('SELECT testo FROM eventi').get()!.testo, 'importante')
-  copia.close()
+  assert.equal(locale((await chiama('POST', `/api/eventi/${id}/rinvia`, { minuti: 30 })).corpo), '2026-12-26 16:10')
 })

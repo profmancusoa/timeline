@@ -60,7 +60,7 @@ Quando suona ci sono tre scelte:
 
 Regole:
 
-- I rinvii sono illimitati.
+- I rinvii sono illimitati. I minuti si contano sempre da adesso.
 - "Stasera" significa alle 20:00, "domani" alla stessa ora del task.
 - Un task si può chiudere anche prima che suoni: lo si apre e si preme *Conserva* o *Elimina*. L'allarme non suona più.
 - Se due allarmi suonano insieme, si vedono uno alla volta, in ordine di orario.
@@ -75,7 +75,7 @@ Regole:
 ## Ricorrenze
 
 - Ogni giorno, oppure ogni settimana nei giorni scelti.
-- Nella timeline compaiono **tutte** le occorrenze future, caricate man mano che si scorre.
+- Nella timeline e nella ricerca compaiono **tutte** le occorrenze dei prossimi 3 mesi.
 - A ogni occorrenza si sceglie se conservare, eliminare o rinviare.
 - *Elimina* e *Rinvia* valgono solo per quella occorrenza. Per fermare la serie c'è "Termina ricorrenza". **(proposta)**
 - Modificando un'occorrenza, l'app chiede "solo questa volta" o "da qui in avanti". **(proposta)**
@@ -109,13 +109,13 @@ Regole:
 - **Android:** la stessa web app impacchettata con Capacitor, con allarmi nativi.
 - **Allarmi:** programmati sul telefono, così suonano anche con Raspberry o rete non raggiungibili.
 - **Offline:** il telefono conserva una copia locale e sincronizza appena possibile.
-- **Backup:** copia automatica giornaliera su un altro dispositivo. Dati preferibilmente su SSD anziché microSD.
+- **Backup:** non è compito dell'applicazione. Vanno copiati `timeline.db` e `allegati/`, con uno strumento esterno.
 
 Rischio noto: un task creato dal computer deve raggiungere il telefono prima di poter suonare. Android può ritardare la sincronizzazione in background, quindi un allarme a pochi minuti potrebbe saltare. Da valutare una notifica push dal Raspberry, per esempio con ntfy.
 
 ## Fasi (proposta)
 
-1. **Registro web:** inserimento, timeline, ricerca, tag, allegati, modifica, backup. Gli allarmi si salvano ma **non suonano**. Prima in locale sul computer, poi sul Raspberry.
+1. **Registro web:** inserimento, timeline, ricerca, tag, allegati, modifica. Gli allarmi si salvano ma **non suonano**. Prima in locale sul computer, poi sul Raspberry.
 2. **App Android:** allarmi, rinvio automatico, uso offline, condivisione dei file verso l'app.
 3. **Extra:** Google Calendar in sola lettura.
 

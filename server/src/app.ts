@@ -5,13 +5,11 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import multipart from '@fastify/multipart'
 import Fastify, { type FastifyError } from 'fastify'
-import { avviaBackup } from './backup.ts'
 import { apriDb } from './db.ts'
 import { creaEventi, Errore, type Ambito, type DatiEvento, type Filtro, type Rinvio } from './eventi.ts'
 
 export interface Opzioni {
   dati: string
-  backup?: string // se manca, nessun backup
   ora?: () => Date
   log?: boolean
   maxAllegato?: number
@@ -39,7 +37,7 @@ const APRIBILI = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/w
 
 type ConId = { Params: { id: string } }
 
-export async function creaApp({ dati, backup: cartellaBackup, ora = () => new Date(), log = false, maxAllegato = 25 * 1024 * 1024 }: Opzioni) {
+export async function creaApp({ dati, ora = () => new Date(), log = false, maxAllegato = 25 * 1024 * 1024 }: Opzioni) {
   const cartella = join(dati, 'allegati')
   mkdirSync(cartella, { recursive: true })
   const db = apriDb(join(dati, 'timeline.db'))
@@ -52,7 +50,6 @@ export async function creaApp({ dati, backup: cartellaBackup, ora = () => new Da
     ajv: { customOptions: { removeAdditional: false } },
   })
   app.addHook('onClose', async () => void db.close())
-  if (cartellaBackup) avviaBackup(app, db, cartella, cartellaBackup, ora)
   await app.register(multipart, { limits: { fileSize: maxAllegato, files: 1 } })
 
   app.setErrorHandler((errore: FastifyError, req, reply) => {

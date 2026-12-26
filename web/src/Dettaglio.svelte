@@ -74,7 +74,7 @@
     <div class="azioni pannello" role="group" aria-label="Rinvia">
       <button onclick={() => rinvia({ minuti: 10 })}>10 min</button>
       <button onclick={() => rinvia({ minuti: 30 })}>30 min</button>
-      {#if stasera > adesso && stasera > quando}
+      {#if stasera > adesso}
         <button onclick={() => rinvia({ a: 'stasera' })}>Stasera</button>
       {/if}
       <button onclick={() => rinvia({ a: 'domani' })}>Domani</button>

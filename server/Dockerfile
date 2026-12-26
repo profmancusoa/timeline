@@ -1,7 +1,7 @@
 FROM node:24-bookworm-slim AS base
 WORKDIR /app
-ENV TZ=Europe/Rome DATI=/dati BACKUP=/backup
-RUN mkdir /dati /backup && chown node:node /app /dati /backup
+ENV TZ=Europe/Rome DATI=/dati
+RUN mkdir /dati && chown node:node /app /dati
 USER node
 COPY --chown=node:node package.json package-lock.json ./
 
