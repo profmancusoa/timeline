@@ -21,7 +21,7 @@ services:
     init: true
     environment:
       INDIRIZZO: 127.0.0.1 # da fuori si passa solo dalla pagina web
-      PORTA: ${PORTA_API:-3000}
+      PORTA: 3001 # se cambia, va cambiata anche in API qui sotto
     volumes:
       - ./dati:/dati
     healthcheck:
@@ -38,5 +38,5 @@ services:
       api:
         condition: service_healthy
     environment:
-      PORTA: ${PORTA:-8080}
-      API: http://127.0.0.1:${PORTA_API:-3000}
+      PORTA: 8080
+      API: http://127.0.0.1:3001

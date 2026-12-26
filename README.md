@@ -68,17 +68,11 @@ del passo 1.
 **4. Raspberry: controllare che le porte siano libere**
 
 ```sh
-sudo ss -ltnp | grep -E ':(3000|8080) '
+sudo ss -ltnp | grep -E ':(3001|8080) '
 ```
 
-Se non mostra nulla, sono libere. Altrimenti si scelgono altre porte, verificate
-allo stesso modo, in un file `.env` nella cartella `timeline`. Resta valido anche
-dopo gli aggiornamenti:
-
-```sh
-PORTA_API=3001   # al posto di 3000, solo interna
-PORTA=8090       # al posto di 8080, quella della pagina
-```
+Se non mostra nulla, sono libere. Altrimenti si cambiano in `compose.produzione.yaml`
+sul PC e si ricopia il file: 8080 è la pagina, 3001 l'API (compare due volte).
 
 **5. Raspberry: avviare**
 
