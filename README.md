@@ -85,6 +85,33 @@ I container nascono qui. Quando `api` è `healthy`, la pagina risponde su
 `http://raspberry:8080`, dalla tailnet e dalla rete di casa, **senza password**.
 L'API ascolta solo dentro il Raspberry.
 
+### Accesso con Tailscale
+
+Noi raggiungiamo il Raspberry con [Tailscale](https://tailscale.com), anche da
+fuori casa e senza esporre nulla su internet. Non è obbligatorio: l'app funziona
+con qualsiasi rete che arrivi al Raspberry. Non avendo password, però, non va
+esposta su internet.
+
+Con l'IP Tailscale del Raspberry (`tailscale ip -4`) basta `http://100.x.y.z:8080`.
+
+Con il nome, invece, il browser può passare da solo a `https`, a cui l'app non
+risponde: nei log di `web` compaiono errori 400 con `\x16\x03\x01`. L'HTTPS lo
+aggiunge Tailscale, sul Raspberry:
+
+```sh
+tailscale serve status                     # mostra se la 443 è già usata da altro
+sudo tailscale serve --bg --https=443 8080
+```
+
+La pagina risponde su `https://raspberry.<tailnet>.ts.net`, solo dentro la tailnet.
+La prima volta può essere richiesto di abilitare i certificati HTTPS nell'account
+Tailscale; il nome completo del Raspberry finisce nei registri pubblici dei certificati.
+
+- Più app sullo stesso Raspberry: una porta HTTPS diversa per ciascuna, per
+  esempio `--https=8443 9000` per un'app sulla porta 9000.
+- Disattivare: `sudo tailscale serve --https=443 off`.
+- Non usare `tailscale funnel`: quello espone su internet.
+
 ### Aggiornare
 
 Esempio per la versione `1.0.1`. **Il registro non si copia più**: si
