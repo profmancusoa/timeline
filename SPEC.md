@@ -86,7 +86,7 @@ Regole:
 - Verticale, con **il futuro in alto e il passato in basso**.
 - Una linea continua con un punto per evento. La fascia "Adesso" separa futuro (sfondo chiaro) e passato (sfondo scuro).
 - All'apertura è posizionata su "Adesso".
-- I giorni vuoti non compaiono e le distanze non sono in scala.
+- I giorni vuoti non compaiono, ma lo spazio tra gli eventi, e tra questi e "Adesso", cresce con il tempo che li separa: sempre più piano e fino a un massimo.
 - Si scorre con il dito, o con rotella e touchpad sul computer.
 - Quando "Adesso" esce dallo schermo compare un pulsante che ci riporta: freccia in su dal passato, in giù dal futuro.
 - Mentre si scorre, il mese resta visibile in alto. Toccandolo si sceglie una data a cui saltare.

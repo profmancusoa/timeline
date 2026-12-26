@@ -31,9 +31,9 @@
 </script>
 
 {#if giorno}
-  <h2>{giorno}</h2>
+  <h2 style:margin-top="{distanza}px">{giorno}</h2>
 {/if}
-<article id={evento.id} data-quando={evento.quando} class={{ 'da-fare': daFare, aperta }} style:margin-top="{distanza}px">
+<article id={evento.id} data-quando={evento.quando} class={{ 'da-fare': daFare, aperta }} style:margin-top="{giorno ? 0 : distanza}px">
   <time datetime={evento.quando}>
     {#if risultato}
       {quando.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}

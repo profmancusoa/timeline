@@ -59,4 +59,12 @@ export function nomeGiorno(d: Date, adesso: Date): string {
   return nome[0]!.toUpperCase() + nome.slice(1)
 }
 
+// Spazio in pixel tra due momenti della timeline. Cresce con la radice del
+// tempo: si distinguono le ore dai giorni senza che un mese occupi più schermate.
+// 1 ora = 8, 1 giorno = 39, 1 settimana = 104, oltre 5 settimane = 240.
+export function spazio(a: Date, b: Date): number {
+  const ore = Math.abs(+a - +b) / 3_600_000
+  return Math.round(Math.min(240, 8 * Math.sqrt(ore)))
+}
+
 export const nomeOra = (d: Date) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })

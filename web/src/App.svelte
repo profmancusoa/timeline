@@ -4,7 +4,7 @@
   import * as api from './api.ts'
   import Dettaglio from './Dettaglio.svelte'
   import Modulo from './Modulo.svelte'
-  import { chiaveGiorno, nomeGiorno, nomeOra } from './testo.ts'
+  import { chiaveGiorno, nomeGiorno, nomeOra, spazio } from './testo.ts'
   import Voce from './Voce.svelte'
 
   const PAGINA = 50
@@ -52,8 +52,12 @@
     return nomeGiorno(d, adesso)
   }
 
+  const momento = (e: api.Evento | undefined) => (e ? new Date(e.quando) : adesso)
+  // Un task scaduto resta attaccato ad "Adesso".
+  const spazioAdesso = $derived(inAlto.length && momento(inAlto.at(-1)) > adesso ? spazio(momento(inAlto.at(-1)), adesso) : 0)
+
   // Nella ricerca lo spazio cresce con il tempo trascorso, fino a un massimo.
-  function distanza(evento: api.Evento, precedente: api.Evento | undefined): number {
+  function distanzaRisultati(evento: api.Evento, precedente: api.Evento | undefined): number {
     if (!precedente) return 0
     const giorni = (Date.parse(precedente.quando) - Date.parse(evento.quando)) / 86_400_000
     return Math.round(Math.min(120, giorni * 0.4))
@@ -300,13 +304,13 @@
   {/key}
 {/snippet}
 
-{#snippet voce(evento: api.Evento, precedente: api.Evento | undefined, risultato: boolean)}
+{#snippet voce(evento: api.Evento, precedente: api.Evento | undefined, distanza: number, risultato: boolean)}
   <Voce
     {evento}
     {adesso}
     {risultato}
     giorno={risultato ? null : giorno(evento, precedente)}
-    distanza={risultato ? distanza(evento, precedente) : 0}
+    {distanza}
     aperta={aperta === evento.id}
     apri={() => (aperta = aperta === evento.id ? null : evento.id)}
   >
@@ -333,7 +337,7 @@
     {#if trovati}
       <section class="passato ricerca">
         {#each risultati as evento, i (evento.id)}
-          {@render voce(evento, risultati[i - 1], true)}
+          {@render voce(evento, risultati[i - 1], distanzaRisultati(evento, risultati[i - 1]), true)}
         {:else}
           <p>Nessun evento trovato</p>
         {/each}
@@ -343,10 +347,11 @@
       <section class="futuro">
         {#if futuro.altri}{@render altri('futuro')}{/if}
         {#each inAlto as evento, i (evento.id)}
-          {@render voce(evento, inAlto[i - 1], false)}
+          {@render voce(evento, inAlto[i - 1], i ? spazio(momento(inAlto[i - 1]), momento(evento)) : 0, false)}
         {:else}
           <p>Niente in programma</p>
         {/each}
+        <div style:height="{spazioAdesso}px"></div>
       </section>
       <div class="adesso" bind:this={fascia}>
         <time>{nomeOra(adesso)}</time>
@@ -354,7 +359,7 @@
       </div>
       <section class="passato">
         {#each inBasso as evento, i (evento.id)}
-          {@render voce(evento, inBasso[i - 1] ?? inAlto.at(-1), false)}
+          {@render voce(evento, inBasso[i - 1] ?? inAlto.at(-1), spazio(momento(inBasso[i - 1]), momento(evento)), false)}
         {:else}
           <p>Il registro è vuoto</p>
         {/each}

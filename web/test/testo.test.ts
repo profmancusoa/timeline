@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { componiData, nomeGiorno, nomeRipeti, primoTurno, separaTag } from '../src/testo.ts'
+import { componiData, nomeGiorno, nomeRipeti, primoTurno, separaTag, spazio } from '../src/testo.ts'
 
 const adesso = new Date('2026-12-26T15:40:00+01:00')
 
@@ -32,4 +32,12 @@ test('ricorrenze', () => {
 test('nomi dei giorni', () => {
   assert.equal(nomeGiorno(adesso, adesso), 'Oggi, sabato 26 dicembre')
   assert.equal(nomeGiorno(new Date('2025-02-20T12:00:00+01:00'), adesso), 'Giovedì 20 febbraio 2025')
+})
+
+test('lo spazio cresce sempre con il tempo, fino a un massimo', () => {
+  const fra = (ore: number) => spazio(adesso, new Date(+adesso + ore * 3_600_000))
+  assert.deepEqual([0, 1, 24, 72, 168].map(fra), [0, 8, 39, 68, 104])
+  assert.equal(fra(24 * 30) > fra(24 * 14), true)
+  assert.equal(fra(24 * 365), 240)
+  assert.equal(fra(-24), fra(24))
 })
