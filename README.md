@@ -29,7 +29,7 @@ I dati stanno in `dati/`: `timeline.db` e la cartella `allegati/`.
 
 Sul Raspberry (sistema a 64 bit, con Docker) vanno solo le due immagini, il
 compose e il registro. Si costruisce tutto sul PC. Negli esempi `pi@raspberry` è
-l'accesso SSH e `1.1.0` la versione, scritta in `compose.produzione.yaml`.
+l'accesso SSH e `1.2.0` la versione, scritta in `compose.produzione.yaml`.
 
 ### Prima installazione
 
@@ -38,8 +38,8 @@ l'accesso SSH e `1.1.0` la versione, scritta in `compose.produzione.yaml`.
 ```sh
 cd /home/monk/Projects/timeline
 docker compose -f compose.produzione.yaml build
-docker image ls | grep 1.1.0
-docker save timeline-api:1.1.0 timeline-web:1.1.0 | gzip > /tmp/timeline-1.1.0.tar.gz
+docker image ls | grep 1.2.0
+docker save timeline-api:1.2.0 timeline-web:1.2.0 | gzip > /tmp/timeline-1.2.0.tar.gz
 ```
 
 `docker image ls` deve mostrare `timeline-api` e `timeline-web`.
@@ -52,7 +52,7 @@ da qui in poi il registro vero è quello del Raspberry.
 ```sh
 docker compose stop
 ssh pi@raspberry mkdir -p timeline
-scp /tmp/timeline-1.1.0.tar.gz pi@raspberry:timeline/
+scp /tmp/timeline-1.2.0.tar.gz pi@raspberry:timeline/
 scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
 scp -r dati pi@raspberry:timeline/
 ```
@@ -63,8 +63,8 @@ scp -r dati pi@raspberry:timeline/
 ssh pi@raspberry
 cd timeline
 ls . dati
-docker load -i timeline-1.1.0.tar.gz
-docker image ls | grep 1.1.0
+docker load -i timeline-1.2.0.tar.gz
+docker image ls | grep 1.2.0
 ```
 
 `ls` deve mostrare `compose.yaml`, `dati` e il file delle immagini, e dentro `dati`
@@ -120,22 +120,22 @@ Tailscale; il nome completo del Raspberry finisce nei registri pubblici dei cert
 
 ### Aggiornare
 
-Esempio per la versione `1.1.1`. **Il registro non si copia più**: si
+Esempio per la versione `1.2.1`. **Il registro non si copia più**: si
 sovrascriverebbe quello del Raspberry.
 
-Sul PC, dopo aver scritto `1.1.1` per entrambe le immagini in `compose.produzione.yaml`:
+Sul PC, dopo aver scritto `1.2.1` per entrambe le immagini in `compose.produzione.yaml`:
 
 ```sh
 docker compose -f compose.produzione.yaml build
-docker save timeline-api:1.1.1 timeline-web:1.1.1 | gzip > /tmp/timeline-1.1.1.tar.gz
-scp /tmp/timeline-1.1.1.tar.gz pi@raspberry:timeline/
+docker save timeline-api:1.2.1 timeline-web:1.2.1 | gzip > /tmp/timeline-1.2.1.tar.gz
+scp /tmp/timeline-1.2.1.tar.gz pi@raspberry:timeline/
 scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
 ```
 
 Sul Raspberry, nella cartella `timeline`:
 
 ```sh
-docker load -i timeline-1.1.1.tar.gz
+docker load -i timeline-1.2.1.tar.gz
 docker compose up -d
 docker compose ps
 ```
@@ -200,7 +200,7 @@ Date in ISO 8601 con fuso (`2026-12-27T16:30:00+01:00`); in risposta sono in UTC
 
 | Richiesta | Cosa fa |
 |---|---|
-| `POST /api/eventi` | Crea: `testo`, e facoltativi `quando` (se manca: adesso), `nota`, `tag`, `ripeti` |
+| `POST /api/eventi` | Crea: `testo`, e facoltativi `quando` (se manca: adesso), `nota`, `tag`, `ripeti`, `volte` |
 | `GET /api/eventi` | Elenca. Parametri: `prima`, `dopo`, `cerca`, `stato`, `limite` |
 | `GET /api/eventi/:id` | Legge un evento |
 | `PATCH /api/eventi/:id` | Modifica gli stessi campi; con `ambito: "successive"` vale da qui in avanti |
@@ -211,7 +211,9 @@ Date in ISO 8601 con fuso (`2026-12-27T16:30:00+01:00`); in risposta sono in UTC
 | `GET`, `DELETE /api/allegati/:id` | Apre o elimina un allegato |
 | `GET /api/tag?inizia=de` | Suggerisce i tag, dal più usato |
 
-`ripeti` è l'elenco dei giorni della settimana, da 1 (lunedì) a 7 (domenica).
+`ripeti` è l'elenco dei giorni della settimana, da 1 (lunedì) a 7 (domenica). `volte` è il
+numero totale di occorrenze, da 1 a 365, ed è obbligatorio con `ripeti`.
+In risposta è quante ne restano, compresa quella letta.
 
 Se un elenco continua, `altri` contiene il valore da passare in `prima` (o in
 `dopo`, se si sta andando verso il futuro).

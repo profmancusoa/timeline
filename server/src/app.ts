@@ -22,6 +22,7 @@ const campi = {
   quando: data,
   tag: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 50 } },
   ripeti: { type: 'array', maxItems: 7, items: { type: 'integer', minimum: 1, maximum: 7 } },
+  volte: { type: 'integer', minimum: 1, maximum: 365 },
 }
 const ambito = { enum: ['questa', 'successive'] }
 const corpo = (properties: object, altro: object = {}) => ({

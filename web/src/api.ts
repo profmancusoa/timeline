@@ -14,6 +14,7 @@ export interface Evento {
   rinvii: number
   serie: number | null
   ripeti: number[] | null // giorni della settimana, 1 = lunedì ... 7 = domenica
+  volte: number | null // turni rimasti, questo compreso; null se non è un turno da fare
   tag: string[]
   allegati: Allegato[]
 }
@@ -29,6 +30,7 @@ export interface Dati {
   nota: string
   quando?: string
   ripeti?: number[]
+  volte?: number
 }
 
 export type Ambito = 'questa' | 'successive'

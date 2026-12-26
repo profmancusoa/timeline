@@ -4,11 +4,11 @@ import { interpreta } from '../src/riga.ts'
 
 const adesso = new Date('2026-12-26T15:40:00+01:00') // sabato
 
-function casi(nome: string, attesi: [string, string, string?, string?, number[]?][]) {
+function casi(nome: string, attesi: [string, string, string?, string?, number[]?, number?][]) {
   test(nome, () => {
-    for (const [riga, testo, data = '', ora = '', ripeti = []] of attesi) {
+    for (const [riga, testo, data = '', ora = '', ripeti = [], volte = null] of attesi) {
       const { tag: _, ...r } = interpreta(riga, adesso)
-      assert.deepEqual(r, { testo, data, ora, ripeti }, riga)
+      assert.deepEqual(r, { testo, data, ora, ripeti, volte }, riga)
     }
   })
 }
@@ -40,6 +40,13 @@ casi('giorni della settimana', [
   ['domenica scorsa stadio', 'stadio', '2026-12-20'],
   ['ogni lunedì, mercoledì e venerdì alle 7 corsa', 'corsa', '', '07:00', [1, 3, 5]],
   ['pillola ogni giorno alle 8', 'pillola', '', '08:00', [1, 2, 3, 4, 5, 6, 7]],
+])
+
+casi('numero di volte', [
+  ['ogni martedì 16:30 per 10 volte fisioterapia', 'fisioterapia', '', '16:30', [2], 10],
+  ['pillola ogni giorno alle 8 per 5 volte', 'pillola', '', '08:00', [1, 2, 3, 4, 5, 6, 7], 5],
+  ['provato per 3 volte', 'provato per 3 volte'],
+  ['domani alle 9 chiamare per 2 volte', 'chiamare per 2 volte', '2026-12-27', '09:00'],
 ])
 
 casi('date esplicite e durate', [

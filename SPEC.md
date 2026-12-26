@@ -40,7 +40,7 @@ Una sola riga di testo in fondo alla schermata. Su telefono si apre con il pulsa
 | `pagato dentista 120€ #dentista` | Registro, adesso |
 | `ieri cambiato filtro caldaia #casa` | Registro, ieri |
 | `domani 16:30 prendere Anna alla fermata` | Task con allarme |
-| `ogni martedì 16:30 prendere Anna alla fermata` | Task ricorrente |
+| `ogni martedì 16:30 per 10 volte fisioterapia` | Task ricorrente, 10 occorrenze |
 
 - Prima di salvare, un'anteprima mostra come la riga è stata interpretata. Data, ora e tag si correggono con un tocco.
 - Un'ora senza giorno significa oggi, anche se è già passata.
@@ -76,7 +76,7 @@ Regole:
 ## Ricorrenze
 
 - Ogni giorno, oppure ogni settimana nei giorni scelti.
-- Nella timeline e nella ricerca compaiono **tutte** le occorrenze dei prossimi 3 mesi.
+- Si indica sempre **quante volte** ripetere, da 1 a 365, contando ogni occorrenza. Tutte compaiono subito nella timeline e nella ricerca, poi la ricorrenza finisce. Un'occorrenza eliminata non viene recuperata.
 - A ogni occorrenza si sceglie se conservare, eliminare o rinviare.
 - *Elimina* e *Rinvia* valgono solo per quella occorrenza. Per fermare la serie c'è "Termina ricorrenza". **(proposta)**
 - Modificando un'occorrenza, l'app chiede "solo questa volta" o "da qui in avanti". **(proposta)**

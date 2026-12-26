@@ -21,7 +21,7 @@
     conRipeti: false,
     file: [] as File[],
     // Finché è null, data e ora sono quelle lette nel testo.
-    scelta: null as { data: string; ora: string; ripeti: number[] } | null,
+    scelta: null as { data: string; ora: string; ripeti: number[]; volte: number | null } | null,
     letterale: false, // il testo non va interpretato
   }
 
@@ -33,9 +33,9 @@
   let campo: HTMLInputElement
 
   const letta = $derived(
-    bozza.letterale ? { ...separaTag(bozza.riga), data: '', ora: '', ripeti: [] } : interpreta(bozza.riga, adesso),
+    bozza.letterale ? { ...separaTag(bozza.riga), data: '', ora: '', ripeti: [], volte: null } : interpreta(bozza.riga, adesso),
   )
-  const campi = $derived(bozza.scelta ?? { data: letta.data, ora: letta.ora, ripeti: letta.ripeti })
+  const campi = $derived(bozza.scelta ?? { data: letta.data, ora: letta.ora, ripeti: letta.ripeti, volte: letta.volte })
   const riconosciuta = $derived(Boolean(letta.data || letta.ora || letta.ripeti.length))
   const soloOrario = $derived(inModifica?.ambito === 'successive')
   const mostraRipeti = $derived(bozza.conRipeti || campi.ripeti.length > 0)
@@ -48,13 +48,20 @@
     return campi.data === chiaveGiorno(d) && campi.ora === nomeOra(d)
   }
 
+  function volteScelte(): number | undefined {
+    if (!campi.ripeti.length) return undefined
+    if (!campi.volte) throw new Error('Manca il numero di volte')
+    return campi.volte
+  }
+
   const interpretazione = $derived.by(() => {
     try {
       const quando = componiData(campi.data, campi.ora, campi.ripeti, adesso)
+      const volte = volteScelte()
       if (!quando) return 'Registro, adesso'
       if (campi.ripeti.length) {
         const primo = primoTurno(quando, campi.ripeti, adesso)
-        return `${nomeRipeti(campi.ripeti)} alle ${nomeOra(quando)}, da ${nomeGiorno(primo, adesso).toLowerCase()}`
+        return `${nomeRipeti(campi.ripeti)} alle ${nomeOra(quando)}, ${volte === 1 ? '1 volta' : `${volte} volte`}, da ${nomeGiorno(primo, adesso).toLowerCase()}`
       }
       const daFare = dataInvariata() ? inModifica?.evento.stato === 'aperto' : quando > adesso
       return `${daFare ? 'Da fare' : 'Registro'}: ${nomeGiorno(quando, adesso)}, ${nomeOra(quando)}`
@@ -75,7 +82,7 @@
 
   function togliRipeti() {
     bozza.conRipeti = false
-    if (campi.ripeti.length) correggi({ ripeti: [] })
+    if (campi.ripeti.length) correggi({ ripeti: [], volte: null })
   }
 
   export const scrivi = () => campo.focus()
@@ -89,7 +96,12 @@
       riga: [evento.testo, ...evento.tag.map((t) => `#${t}`)].join(' '),
       nota: evento.nota,
       conNota: evento.nota !== '',
-      scelta: { data: chiaveGiorno(d), ora: nomeOra(d), ripeti: ambito === 'successive' ? (evento.ripeti ?? []) : [] },
+      scelta: {
+        data: chiaveGiorno(d),
+        ora: nomeOra(d),
+        ripeti: ambito === 'successive' ? (evento.ripeti ?? []) : [],
+        volte: ambito === 'successive' ? evento.volte : null,
+      },
       letterale: true,
     }
     campo.focus()
@@ -115,6 +127,7 @@
   async function salva() {
     if (salvataggio) return
     const quando = componiData(campi.data, campi.ora, campi.ripeti, new Date())
+    const volte = volteScelte()
     if (!letta.testo) throw new Error('Manca il testo')
     const grande = bozza.file.find((f) => f.size > MASSIMO)
     if (grande) throw new Error(`"${grande.name}" supera i 25 MB`)
@@ -130,14 +143,14 @@
         evento = await api.modifica(e.id, {
           ...comuni,
           ambito,
-          ...(ambito === 'successive' && { ripeti: [...campi.ripeti] }),
+          ...(ambito === 'successive' && { ripeti: [...campi.ripeti], ...(volte && { volte }) }),
           ...(nuovaData && { quando: nuovaData }),
         })
       } else {
         evento = await api.crea({
           ...comuni,
           ...(quando && { quando: quando.toISOString() }),
-          ...(campi.ripeti.length && { ripeti: [...campi.ripeti] }),
+          ...(campi.ripeti.length && { ripeti: [...campi.ripeti], volte }),
         })
       }
       // Da qui l'evento esiste: il modulo si svuota anche se un allegato fallisce,
@@ -199,6 +212,18 @@
         </button>
       {/each}
     </div>
+    <label class="volte">
+      Quante volte
+      <input
+        type="number"
+        id="volte"
+        min="1"
+        max="365"
+        required={campi.ripeti.length > 0}
+        value={campi.volte ?? ''}
+        oninput={(e) => correggi({ volte: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })}
+      />
+    </label>
   {/if}
   {#if bozza.conNota}
     <textarea id="nota" aria-label="Nota" placeholder="Nota" rows="3" maxlength="20000" bind:value={bozza.nota}></textarea>

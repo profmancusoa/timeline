@@ -32,7 +32,7 @@ Riviste con l'utente lo stesso giorno: la colonna Esito riporta la sua risposta.
 | 12 | Quando si può rinviare | Solo i task di oggi o scaduti; per gli altri c'è Modifica | Sempre | confermata |
 | 13 | Rinvio di un task non ancora scaduto | I minuti partono dalla sua ora, non da adesso | Da adesso | **rettificata:** i minuti partono da adesso |
 | 14 | "Da qui in avanti" | Sostituisce tutti i turni seguenti, anche quelli modificati uno a uno | Conservare le singole modifiche | confermata |
-| 15 | Fin dove si vedono le ricorrenze | 5 anni avanti | Senza limite | **rettificata:** 3 mesi |
+| 15 | Fin dove si vedono le ricorrenze | 5 anni avanti | Senza limite | **rettificata:** 3 mesi, poi sostituiti da un numero di volte obbligatorio |
 | 16 | Ricorrenze nella ricerca | Solo il prossimo turno, più quelli già registrati | Tutti i turni futuri | **rettificata:** tutti i turni |
 
 ## Aspetto e uso

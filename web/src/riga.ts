@@ -6,9 +6,10 @@ export interface Riga {
   data: string // AAAA-MM-GG, oppure vuota
   ora: string // HH:MM, oppure vuota
   ripeti: number[] // 1 = lunedì ... 7 = domenica
+  volte: number | null // null = non detto
 }
 
-type Trovato = Partial<Pick<Riga, 'ora' | 'ripeti'>> & { giorno?: Date; settimana?: number }
+type Trovato = Partial<Pick<Riga, 'ora' | 'ripeti' | 'volte'>> & { giorno?: Date; settimana?: number }
 interface Regola {
   tipo: string
   forma: string
@@ -94,6 +95,11 @@ const REGOLE: Regola[] = [
     },
   },
   { tipo: 'ora', forma: '(?:alle ore|alle|ore) (\\d{1,2})(?:[:.](\\d{2}))?', leggi: (m) => oraValida(m[1]!, m[2]) },
+  {
+    tipo: 'volte',
+    forma: 'per (\\d{1,3}) volte',
+    leggi: (m) => (Number(m[1]) >= 1 && Number(m[1]) <= 365 ? { volte: Number(m[1]) } : null),
+  },
   { tipo: 'ora', forma: '(\\d{1,2}):(\\d{2})', leggi: (m) => oraValida(m[1]!, m[2]) },
 ]
 
@@ -102,10 +108,10 @@ const LEGATA = /(?:^|\s)(?:a|al|alla|con|da|dal|dalla|dalle|di|del|della|entro|f
 
 // Cerca data e ora solo all'inizio e alla fine della riga: nel mezzo di solito
 // fanno parte del testo.
-export function interpreta(riga: string, adesso: Date): Riga {
+export function interpreta(riga: string, adesso: Date, conVolte = true): Riga {
   const separata = separaTag(riga)
   let testo = separata.testo
-  const usati = new Set<string>()
+  const usati = new Set<string>(conVolte ? [] : ['volte'])
   let trovato: Trovato = {}
 
   const cerca = (dove: 'inizio' | 'fine'): boolean => {
@@ -127,7 +133,9 @@ export function interpreta(riga: string, adesso: Date): Riga {
   while (cerca('inizio'));
   while (cerca('fine'));
 
-  const { ora = '', ripeti = [], settimana } = trovato
+  const { ora = '', ripeti = [], volte = null, settimana } = trovato
+  // Senza una ricorrenza "per 10 volte" fa parte del testo.
+  if (volte && !ripeti.length) return interpreta(riga, adesso, false)
   let { giorno } = trovato
   if (settimana) {
     // Il nome di un giorno indica il prossimo; vale oggi solo se l'ora deve ancora venire.
@@ -135,5 +143,5 @@ export function interpreta(riga: string, adesso: Date): Riga {
     if (fra === 0 && ora <= nomeOra(adesso)) fra = 7
     giorno = sposta(adesso, fra)
   }
-  return { testo, tag: separata.tag, data: giorno ? chiaveGiorno(giorno) : '', ora, ripeti }
+  return { testo, tag: separata.tag, data: giorno ? chiaveGiorno(giorno) : '', ora, ripeti, volte }
 }

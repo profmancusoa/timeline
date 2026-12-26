@@ -190,6 +190,8 @@ output { flex: 1 1 100%; font-size: 14px; font-weight: 600; }
 textarea { height: auto; padding: 10px 14px; resize: vertical; }
 .giorni button { flex: 1; height: 44px; padding: 0; border: 1px solid var(--bordo); border-radius: 12px; background: var(--chiaro); }
 .giorni button[aria-pressed='true'] { background: var(--scuro); color: var(--chiaro); }
+.volte { display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600; }
+.volte input { width: 96px; }
 .suggeriti { flex-wrap: wrap; }
 .suggeriti button { height: 40px; padding: 0 14px; border: 1px solid var(--bordo); border-radius: 20px; background: var(--chiaro); }
 .scelti li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }

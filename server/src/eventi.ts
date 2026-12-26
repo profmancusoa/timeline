@@ -21,6 +21,7 @@ export interface Evento {
   rinvii: number
   serie: number | null
   ripeti: number[] | null
+  volte: number | null // turni rimasti, questo compreso; null se non è un turno da fare
   tag: string[]
   allegati: Allegato[]
 }
@@ -31,6 +32,7 @@ export interface DatiEvento {
   quando?: string
   tag?: string[]
   ripeti?: number[] // giorni della settimana, 1 = lunedì ... 7 = domenica
+  volte?: number // quanti turni in tutto, obbligatorio con "ripeti"
 }
 
 // "successive" = questo evento e tutti i seguenti della serie
@@ -54,7 +56,7 @@ export class Errore extends Error {
   }
 }
 
-type Riga = Omit<Evento, 'tag' | 'allegati' | 'ripeti'> & { n: number; turno: string | null }
+type Riga = Omit<Evento, 'tag' | 'allegati' | 'ripeti' | 'volte'> & { n: number; turno: string | null }
 
 interface Serie {
   n: number
@@ -64,12 +66,10 @@ interface Serie {
   giorni: string
   ora: string
   da: string
-  generata: string
-  fine: string | null
+  fine: string // esclusa
 }
 
 const ORA_STASERA = 20
-const MESI_VISIBILI = 3 // quanto avanti si vedono le ricorrenze
 
 function normalizzaTag(tag: string[]): string[] {
   const puliti = tag.map((t) => t.trim().replace(/^#/, '').toLowerCase())
@@ -107,16 +107,27 @@ function leggiCursore(cursore: string): [string, string] {
   return [d.toISOString(), id]
 }
 
+// Gli orari della serie dopo il momento indicato. Non finiscono mai: sta a chi li legge fermarsi.
+function* turni(s: Pick<Serie, 'giorni' | 'ora'>, dopo: Date): Generator<Date, never> {
+  const giorni: number[] = JSON.parse(s.giorni)
+  const [ore = 0, minuti = 0] = s.ora.split(':').map(Number)
+  for (let i = 0; ; i++) {
+    const turno = new Date(dopo.getFullYear(), dopo.getMonth(), dopo.getDate() + i, ore, minuti)
+    if (turno > dopo && giorni.includes(turno.getDay() || 7)) yield turno
+  }
+}
+
 export function creaEventi(db: DatabaseSync, ora: () => Date) {
   const statoPer = (quando: string): Stato => (new Date(quando) > ora() ? 'aperto' : 'registrato')
 
   const colonna = (sql: string, n: number) =>
     db.prepare(sql).all(n).map((r) => String(Object.values(r)[0]))
 
-  function completa({ n, turno: _, ...riga }: Riga): Evento {
+  function completa({ n, turno, ...riga }: Riga): Evento {
     return {
       ...riga,
       ripeti: riga.serie === null ? null : JSON.parse(serie(riga.serie).giorni),
+      volte: volteRimaste({ ...riga, turno }),
       tag: colonna('SELECT nome FROM tag WHERE evento = ? ORDER BY nome', n),
       allegati: db
         .prepare('SELECT id, nome, tipo, dimensione FROM allegati WHERE evento = ? ORDER BY rowid')
@@ -125,6 +136,18 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
   }
 
   const serie = (n: number) => db.prepare('SELECT * FROM serie WHERE n = ?').get(n) as unknown as Serie
+
+  function volteRimaste(r: Pick<Riga, 'serie' | 'turno' | 'stato'>): number | null {
+    if (r.serie === null || r.turno === null || r.stato !== 'aperto') return null
+    const s = serie(r.serie)
+    const fine = new Date(s.fine)
+    let volte = 0
+    for (const turno of turni(s, new Date(new Date(r.turno).getTime() - 1))) {
+      if (turno >= fine) break
+      volte++
+    }
+    return volte
+  }
 
   function riga(id: string): Riga {
     const r = db.prepare('SELECT * FROM eventi WHERE id = ?').get(id) as unknown as Riga | undefined
@@ -174,58 +197,28 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
     return id
   }
 
-  // Aggiunge gli eventi della serie fino alla data indicata. Riprende sempre da
-  // dove era arrivata, quindi un evento eliminato non ricompare.
-  function genera(s: Serie, fino: Date) {
-    const generata = new Date(s.generata)
-    if (fino <= generata) return
-    const giorni: number[] = JSON.parse(s.giorni)
-    const tag: string[] = JSON.parse(s.tag)
-    const [ore = 0, minuti = 0] = s.ora.split(':').map(Number)
-    const fine = s.fine ? new Date(s.fine) : null
-    const g = generata
-    for (let i = 0; ; i++) {
-      const turno = new Date(g.getFullYear(), g.getMonth(), g.getDate() + i, ore, minuti)
-      if (turno > fino || (fine && turno >= fine)) break
-      if (turno <= generata || !giorni.includes(turno.getDay() || 7)) continue
-      inserisci(s.testo, s.nota, tag, turno.toISOString(), s.n)
-    }
-    db.prepare('UPDATE serie SET generata = ? WHERE n = ?').run(fino.toISOString(), s.n)
-  }
-
-  function orizzonte(): Date {
-    const d = new Date(ora())
-    d.setMonth(d.getMonth() + MESI_VISIBILI)
-    return d
-  }
-
-  function creaSerie(dati: { testo: string; nota: string; tag: string[]; giorni: number[] }, orario: Date, da: Date) {
+  // Crea la serie con tutti i suoi turni e restituisce il primo.
+  function creaSerie(
+    dati: { testo: string; nota: string; tag: string[]; giorni: number[]; volte: number },
+    orario: Date,
+    da: Date,
+  ): Riga {
     const due = (n: number) => String(n).padStart(2, '0')
+    const giorni = JSON.stringify([...new Set(dati.giorni)].sort())
+    const ora = `${due(orario.getHours())}:${due(orario.getMinutes())}`
+    const orari = turni({ giorni, ora }, da).take(dati.volte).toArray()
+    const fine = new Date(orari.at(-1)!.getTime() + 1)
     const { lastInsertRowid } = db
-      .prepare('INSERT INTO serie (testo, nota, tag, giorni, ora, da, generata) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(
-        dati.testo, dati.nota, JSON.stringify(dati.tag),
-        JSON.stringify([...new Set(dati.giorni)].sort()),
-        `${due(orario.getHours())}:${due(orario.getMinutes())}`,
-        da.toISOString(), da.toISOString(),
-      )
-    const n = Number(lastInsertRowid)
-    // Almeno una settimana dopo l'inizio, così il primo evento esiste sempre.
-    const primaSettimana = new Date(da)
-    primaSettimana.setDate(primaSettimana.getDate() + 8)
-    genera(serie(n), primaSettimana > orizzonte() ? primaSettimana : orizzonte())
-    return db.prepare('SELECT * FROM eventi WHERE serie = ? ORDER BY turno LIMIT 1').get(n) as unknown as Riga
+      .prepare('INSERT INTO serie (testo, nota, tag, giorni, ora, da, fine) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(dati.testo, dati.nota, JSON.stringify(dati.tag), giorni, ora, da.toISOString(), fine.toISOString())
+    const [primo] = orari.map((turno) =>
+      inserisci(dati.testo, dati.nota, dati.tag, turno.toISOString(), Number(lastInsertRowid)),
+    )
+    return riga(primo!)
   }
 
-  // Estende le serie attive e toglie gli eventi rimasti aperti quando è già
-  // arrivato il successivo. Quelli con allegati restano, per non perdere file.
-  function aggiornaSerie() {
-    const fino = orizzonte()
-    const daEstendere = db
-      .prepare('SELECT * FROM serie WHERE generata < ? AND (fine IS NULL OR generata < fine)')
-      .all(fino.toISOString()) as unknown as Serie[]
-    for (const s of daEstendere) genera(s, fino)
-
+  // Toglie gli eventi rimasti aperti quando è già arrivato il successivo. Quelli con allegati restano, per non perdere file.
+  function togliSuperati() {
     const adesso = ora().toISOString()
     const superati = db
       .prepare(
@@ -267,10 +260,13 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
     const quando = dati.quando ? new Date(dati.quando) : ora()
     if (dati.ripeti?.length) {
       if (!dati.quando) throw new Errore(400, "Una ricorrenza ha bisogno dell'ora")
+      if (!dati.volte) throw new Errore(400, 'Manca il numero di volte')
       const inizio = new Date(quando.getTime() - 1)
       const da = inizio > ora() ? inizio : ora()
-      return leggi(creaSerie({ testo, nota: dati.nota ?? '', tag, giorni: dati.ripeti }, quando, da).id)
+      const { ripeti: giorni, volte } = dati
+      return leggi(creaSerie({ testo, nota: dati.nota ?? '', tag, giorni, volte }, quando, da).id)
     }
+    if (dati.volte) throw new Errore(400, 'Il numero di volte vale solo per una ricorrenza')
     return leggi(inserisci(testo, dati.nota ?? '', tag, quando.toISOString()))
   })
 
@@ -278,11 +274,15 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
   function modificaSuccessive(r: Riga, dati: Partial<DatiEvento>): Evento {
     const giorni = dati.ripeti ?? (r.serie === null ? [] : JSON.parse(serie(r.serie).giorni))
     const vecchia = completa(r)
+    // Va letto prima di interrompere la serie, che ne cambia la fine.
+    const volte = dati.volte ?? vecchia.volte
     interrompi(r)
     if (!giorni.length) {
+      if (dati.volte) throw new Errore(400, 'Il numero di volte vale solo per una ricorrenza')
       stacca(r.n)
       return modificaUno(r.id, dati)
     }
+    if (!volte) throw new Errore(400, 'Manca il numero di volte')
     const orario = new Date(dati.quando ?? r.previsto)
     const inizio = new Date(r.turno ?? orario)
     inizio.setHours(0, 0, 0, 0)
@@ -292,6 +292,7 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
         nota: dati.nota ?? r.nota,
         tag: normalizzaTag(dati.tag ?? vecchia.tag),
         giorni,
+        volte,
       },
       orario,
       new Date(inizio.getTime() - 1),
@@ -304,7 +305,7 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
   const modifica = (id: string, dati: Partial<DatiEvento>, ambito: Ambito = 'questa'): Evento =>
     transazione(db, () => {
       if (ambito === 'successive') return modificaSuccessive(rigaAperta(id), dati)
-      if (dati.ripeti) throw new Errore(400, 'La ricorrenza si cambia solo da qui in avanti')
+      if (dati.ripeti || dati.volte) throw new Errore(400, 'La ricorrenza si cambia solo da qui in avanti')
       return modificaUno(id, dati)
     })
 
@@ -369,7 +370,7 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
 
   // Dal più recente al più vecchio; con "dopo", dal più vicino al più lontano.
   const elenca = (f: Filtro): { eventi: Evento[]; altri: string | null } => transazione(db, () => {
-    aggiornaSerie()
+    togliSuperati()
     const righe = cercaRighe(f)
     const pagina = righe.slice(0, f.limite)
     const ultimo = pagina.at(-1)

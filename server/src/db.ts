@@ -55,6 +55,12 @@ const MIGRAZIONI = [
   ALTER TABLE eventi ADD COLUMN turno TEXT;
   CREATE INDEX eventi_serie ON eventi (serie, turno) WHERE serie IS NOT NULL;
   `,
+  `
+  -- Una serie ha un numero di turni, creati tutti insieme: "fine" c'è sempre.
+  -- Quelle che erano senza fine si fermano ai turni già creati.
+  UPDATE serie SET fine = generata WHERE fine IS NULL;
+  ALTER TABLE serie DROP COLUMN generata;
+  `,
 ]
 
 export function transazione<T>(db: DatabaseSync, azione: () => T): T {
