@@ -40,15 +40,20 @@ scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
 ```
 
 **Solo la prima volta**, anche il registro del PC. Rifarlo sovrascriverebbe
-quello del Raspberry. L'API va fermata perché la copia sia completa:
+quello del Raspberry. Sempre dal PC, prima si ferma l'app, perché la copia sia
+completa:
 
 ```sh
-docker compose stop api
+docker compose stop
 scp -r dati pi@raspberry:timeline/
-docker compose start api
 ```
 
+Sul PC l'app resta ferma: da qui in poi il registro vero è quello del Raspberry.
+Per riaccenderla quando serve allo sviluppo: `docker compose up -d`, sul PC.
+
 ### 3. Sul Raspberry: caricare le immagini e avviare
+
+Qui i container non esistono ancora: li crea `docker compose up -d`.
 
 ```sh
 ssh pi@raspberry
@@ -67,7 +72,7 @@ Raspberry, sulla porta 3000.
 Ripetere i passi 1, 2 (**senza `dati`**) e 3. `docker image prune` elimina poi le
 immagini rimaste senza nome, comprese quelle di altri progetti.
 
-In alternativa, senza file intermedio:
+In alternativa, tutto dal PC e senza file intermedio:
 
 ```sh
 docker compose -f compose.produzione.yaml build
