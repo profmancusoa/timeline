@@ -41,7 +41,7 @@ Riviste con l'utente lo stesso giorno: la colonna Esito riporta la sua risposta.
 |---|---|---|---|---|
 | 17 | Dettaglio di un evento | Su telefono si apre sotto l'evento, su computer nel pannello a destra | Pannello o pagina a parte ovunque | confermata |
 | 18 | Mese in alto | Sempre visibile, anche su "Adesso", così si può saltare a una data da subito | Solo mentre si scorre | confermata |
-| 19 | Distanze nella ricerca | Proporzionali al tempo, ma con un massimo | Sempre proporzionali | da chiarire |
+| 19 | Distanze nella ricerca | Proporzionali al tempo, ma con un massimo | Sempre proporzionali | confermata |
 | 20 | Annulla | 5 secondi anche per allegati e fine di una ricorrenza | Solo per gli eventi | confermata |
 
 ## Rimasto fuori
