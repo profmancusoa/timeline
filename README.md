@@ -1,20 +1,20 @@
 # Timeline
 
-Cosa fa l'app: `SPEC.md`. Finora esiste solo l'API, in `server/`.
+Cosa fa l'app: `SPEC.md`. L'API è in `server/`, la pagina web in `web/`.
 
 ## Sviluppo
 
 Serve solo Docker.
 
 ```sh
-docker compose up -d --build            # avvia su http://localhost:3000
+docker compose up -d --build            # avvia: pagina su http://localhost:5173, API su :3000
 docker compose logs -f                  # log
-docker compose run --rm api npm test    # test
-docker compose run --rm api npm run tipi  # controllo dei tipi
+docker compose run --rm api npm test    # test (anche con web al posto di api)
+docker compose run --rm api npm run tipi  # controllo dei tipi (idem)
 docker compose down                     # ferma (i dati restano)
 ```
 
-Le modifiche in `server/src` si applicano da sole. Dopo una modifica a
+Le modifiche in `server/src` e `web/src` si applicano da sole. Dopo una modifica a
 `package.json` serve di nuovo `--build`.
 
 I dati stanno in `dati/`: `timeline.db` e la cartella `allegati/`.

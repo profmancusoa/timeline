@@ -1,6 +1,6 @@
 # Timeline: specifica
 
-Stato: bozza del 26 dicembre 2026. Sviluppata finora: la prima versione dell'API (vedi `README.md`).
+Stato: bozza del 26 dicembre 2026. Sviluppate finora: la prima versione dell'API e una pagina web minima (vedi `README.md`).
 
 Le voci segnate con **(proposta)** sono state suggerite durante la discussione ma non confermate esplicitamente.
 
