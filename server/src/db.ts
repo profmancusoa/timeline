@@ -37,6 +37,24 @@ const MIGRAZIONI = [
     testo, nota, tag, tokenize = "unicode61 remove_diacritics 2"
   );
   `,
+  `
+  -- Una serie genera i suoi eventi un po' alla volta, fino a "generata".
+  CREATE TABLE serie (
+    n        INTEGER PRIMARY KEY,
+    testo    TEXT NOT NULL,
+    nota     TEXT NOT NULL,
+    tag      TEXT NOT NULL,   -- JSON
+    giorni   TEXT NOT NULL,   -- JSON, 1 = lunedì ... 7 = domenica
+    ora      TEXT NOT NULL,   -- HH:MM locale
+    da       TEXT NOT NULL,
+    generata TEXT NOT NULL,
+    fine     TEXT             -- esclusa; NULL = senza fine
+  );
+  ALTER TABLE eventi ADD COLUMN serie INTEGER REFERENCES serie (n);
+  -- Il posto dell'evento nella serie: non cambia con rinvii e modifiche.
+  ALTER TABLE eventi ADD COLUMN turno TEXT;
+  CREATE INDEX eventi_serie ON eventi (serie, turno) WHERE serie IS NOT NULL;
+  `,
 ]
 
 export function transazione<T>(db: DatabaseSync, azione: () => T): T {

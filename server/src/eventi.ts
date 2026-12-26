@@ -19,6 +19,8 @@ export interface Evento {
   previsto: string
   stato: Stato
   rinvii: number
+  serie: number | null
+  ripeti: number[] | null
   tag: string[]
   allegati: Allegato[]
 }
@@ -28,7 +30,11 @@ export interface DatiEvento {
   nota?: string
   quando?: string
   tag?: string[]
+  ripeti?: number[] // giorni della settimana, 1 = lunedì ... 7 = domenica
 }
+
+// "successive" = questo evento e tutti i seguenti della serie
+export type Ambito = 'questa' | 'successive'
 
 export interface Filtro {
   prima?: string
@@ -48,9 +54,24 @@ export class Errore extends Error {
   }
 }
 
-type Riga = Omit<Evento, 'tag' | 'allegati'> & { n: number }
+type Riga = Omit<Evento, 'tag' | 'allegati' | 'ripeti'> & { n: number; turno: string | null }
+
+interface Serie {
+  n: number
+  testo: string
+  nota: string
+  tag: string
+  giorni: string
+  ora: string
+  da: string
+  generata: string
+  fine: string | null
+}
 
 const ORA_STASERA = 20
+const GIORNO = 86_400_000
+const GENERA_SUBITO = 90 * GIORNO
+const GENERA_AL_MASSIMO = 5 * 365 * GIORNO
 
 function normalizzaTag(tag: string[]): string[] {
   const puliti = tag.map((t) => t.trim().replace(/^#/, '').toLowerCase())
@@ -94,15 +115,18 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
   const colonna = (sql: string, n: number) =>
     db.prepare(sql).all(n).map((r) => String(Object.values(r)[0]))
 
-  function completa({ n, ...riga }: Riga): Evento {
+  function completa({ n, turno: _, ...riga }: Riga): Evento {
     return {
       ...riga,
+      ripeti: riga.serie === null ? null : JSON.parse(serie(riga.serie).giorni),
       tag: colonna('SELECT nome FROM tag WHERE evento = ? ORDER BY nome', n),
       allegati: db
         .prepare('SELECT id, nome, tipo, dimensione FROM allegati WHERE evento = ? ORDER BY rowid')
         .all(n) as unknown as Allegato[],
     }
   }
+
+  const serie = (n: number) => db.prepare('SELECT * FROM serie WHERE n = ?').get(n) as unknown as Serie
 
   function riga(id: string): Riga {
     const r = db.prepare('SELECT * FROM eventi WHERE id = ?').get(id) as unknown as Riga | undefined
@@ -133,19 +157,154 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
 
   const leggi = (id: string) => completa(riga(id))
 
-  const crea = (dati: DatiEvento): Evento => transazione(db, () => {
+  function inserisci(testo: string, nota: string, tag: string[], quando: string, turnoDi?: number): string {
     const id = randomUUID()
-    const quando = (dati.quando ? new Date(dati.quando) : ora()).toISOString()
     const { lastInsertRowid } = db
-      .prepare('INSERT INTO eventi (id, testo, nota, quando, previsto, stato) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id, testoPulito(dati.testo), dati.nota ?? '', quando, quando, statoPer(quando))
+      .prepare(
+        `INSERT INTO eventi (id, testo, nota, quando, previsto, stato, serie, turno)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id, testo, nota, quando, quando,
+        turnoDi === undefined ? statoPer(quando) : 'aperto',
+        turnoDi ?? null,
+        turnoDi === undefined ? null : quando,
+      )
     const n = Number(lastInsertRowid)
-    scriviTag(n, normalizzaTag(dati.tag ?? []))
+    scriviTag(n, tag)
     indicizza(n)
-    return leggi(id)
+    return id
+  }
+
+  // Aggiunge gli eventi della serie fino alla data indicata. Riprende sempre da
+  // dove era arrivata, quindi un evento eliminato non ricompare.
+  function genera(s: Serie, fino: Date) {
+    const generata = new Date(s.generata)
+    if (fino <= generata) return
+    const giorni: number[] = JSON.parse(s.giorni)
+    const tag: string[] = JSON.parse(s.tag)
+    const [ore = 0, minuti = 0] = s.ora.split(':').map(Number)
+    const fine = s.fine ? new Date(s.fine) : null
+    const g = generata
+    for (let i = 0; ; i++) {
+      const turno = new Date(g.getFullYear(), g.getMonth(), g.getDate() + i, ore, minuti)
+      if (turno > fino || (fine && turno >= fine)) break
+      if (turno <= generata || !giorni.includes(turno.getDay() || 7)) continue
+      inserisci(s.testo, s.nota, tag, turno.toISOString(), s.n)
+    }
+    db.prepare('UPDATE serie SET generata = ? WHERE n = ?').run(fino.toISOString(), s.n)
+  }
+
+  const traMillisecondi = (ms: number) => new Date(ora().getTime() + ms)
+
+  function creaSerie(dati: { testo: string; nota: string; tag: string[]; giorni: number[] }, orario: Date, da: Date) {
+    const due = (n: number) => String(n).padStart(2, '0')
+    const { lastInsertRowid } = db
+      .prepare('INSERT INTO serie (testo, nota, tag, giorni, ora, da, generata) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(
+        dati.testo, dati.nota, JSON.stringify(dati.tag),
+        JSON.stringify([...new Set(dati.giorni)].sort()),
+        `${due(orario.getHours())}:${due(orario.getMinutes())}`,
+        da.toISOString(), da.toISOString(),
+      )
+    const n = Number(lastInsertRowid)
+    // Almeno una settimana dopo l'inizio, così il primo evento esiste sempre.
+    genera(serie(n), new Date(Math.max(traMillisecondi(GENERA_SUBITO).getTime(), da.getTime() + 8 * GIORNO)))
+    return db.prepare('SELECT * FROM eventi WHERE serie = ? ORDER BY turno LIMIT 1').get(n) as unknown as Riga
+  }
+
+  // Estende le serie attive e toglie gli eventi rimasti aperti quando è già
+  // arrivato il successivo. Quelli con allegati restano, per non perdere file.
+  function aggiornaSerie(fino: Date) {
+    const daEstendere = db
+      .prepare('SELECT * FROM serie WHERE generata < ? AND (fine IS NULL OR generata < fine)')
+      .all(fino.toISOString()) as unknown as Serie[]
+    for (const s of daEstendere) genera(s, fino)
+
+    const adesso = ora().toISOString()
+    const superati = db
+      .prepare(
+        `SELECT id FROM eventi e WHERE serie IS NOT NULL AND stato = 'aperto' AND quando <= ?
+         AND EXISTS (SELECT 1 FROM eventi d WHERE d.serie = e.serie AND d.turno > e.turno AND d.turno <= ?)
+         AND NOT EXISTS (SELECT 1 FROM allegati WHERE evento = e.n)`,
+      )
+      .all(adesso, adesso)
+    for (const { id } of superati) togli(riga(String(id)).n)
+  }
+
+  function togli(n: number) {
+    db.prepare('DELETE FROM ricerca WHERE rowid = ?').run(n)
+    db.prepare('DELETE FROM eventi WHERE n = ?').run(n)
+  }
+
+  // Ferma la serie prima di questo evento e toglie i successivi ancora aperti.
+  // Quelli con allegati restano come task singoli.
+  function interrompi(r: Riga) {
+    if (r.serie === null) return
+    db.prepare('UPDATE serie SET fine = ? WHERE n = ?').run(r.turno, r.serie)
+    const seguenti = db
+      .prepare(
+        `SELECT n, EXISTS (SELECT 1 FROM allegati WHERE evento = e.n) AS allegati
+         FROM eventi e WHERE serie = ? AND turno > ? AND stato = 'aperto'`,
+      )
+      .all(r.serie, r.turno) as { n: number; allegati: number }[]
+    for (const s of seguenti) {
+      if (s.allegati) stacca(s.n)
+      else togli(s.n)
+    }
+  }
+
+  const stacca = (n: number) => db.prepare('UPDATE eventi SET serie = NULL, turno = NULL WHERE n = ?').run(n)
+
+  const crea = (dati: DatiEvento): Evento => transazione(db, () => {
+    const testo = testoPulito(dati.testo)
+    const tag = normalizzaTag(dati.tag ?? [])
+    const quando = dati.quando ? new Date(dati.quando) : ora()
+    if (dati.ripeti?.length) {
+      if (!dati.quando) throw new Errore(400, "Una ricorrenza ha bisogno dell'ora")
+      if (quando > traMillisecondi(GENERA_AL_MASSIMO)) throw new Errore(400, 'La data è troppo lontana')
+      const inizio = new Date(quando.getTime() - 1)
+      const da = inizio > ora() ? inizio : ora()
+      return leggi(creaSerie({ testo, nota: dati.nota ?? '', tag, giorni: dati.ripeti }, quando, da).id)
+    }
+    return leggi(inserisci(testo, dati.nota ?? '', tag, quando.toISOString()))
   })
 
-  const modifica = (id: string, dati: Partial<DatiEvento>): Evento => transazione(db, () => {
+  // Sostituisce questo evento e i seguenti con una nuova serie.
+  function modificaSuccessive(r: Riga, dati: Partial<DatiEvento>): Evento {
+    const giorni = dati.ripeti ?? (r.serie === null ? [] : JSON.parse(serie(r.serie).giorni))
+    const vecchia = completa(r)
+    interrompi(r)
+    if (!giorni.length) {
+      stacca(r.n)
+      return modificaUno(r.id, dati)
+    }
+    const orario = new Date(dati.quando ?? r.previsto)
+    const inizio = new Date(r.turno ?? orario)
+    inizio.setHours(0, 0, 0, 0)
+    const primo = creaSerie(
+      {
+        testo: testoPulito(dati.testo ?? r.testo),
+        nota: dati.nota ?? r.nota,
+        tag: normalizzaTag(dati.tag ?? vecchia.tag),
+        giorni,
+      },
+      orario,
+      new Date(inizio.getTime() - 1),
+    )
+    db.prepare('UPDATE allegati SET evento = ? WHERE evento = ?').run(primo.n, r.n)
+    togli(r.n)
+    return leggi(primo.id)
+  }
+
+  const modifica = (id: string, dati: Partial<DatiEvento>, ambito: Ambito = 'questa'): Evento =>
+    transazione(db, () => {
+      if (ambito === 'successive') return modificaSuccessive(rigaAperta(id), dati)
+      if (dati.ripeti) throw new Errore(400, 'La ricorrenza si cambia solo da qui in avanti')
+      return modificaUno(id, dati)
+    })
+
+  function modificaUno(id: string, dati: Partial<DatiEvento>): Evento {
     const r = riga(id)
     if (dati.testo !== undefined) {
       db.prepare('UPDATE eventi SET testo = ? WHERE n = ?').run(testoPulito(dati.testo), r.n)
@@ -166,14 +325,15 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
     if (dati.tag !== undefined) scriviTag(r.n, normalizzaTag(dati.tag))
     indicizza(r.n)
     return leggi(id)
-  })
+  }
 
   // Restituisce gli id degli allegati, i cui file vanno tolti dal disco.
-  const elimina = (id: string): string[] => transazione(db, () => {
-    const { n } = riga(id)
+  const elimina = (id: string, ambito: Ambito = 'questa'): string[] => transazione(db, () => {
+    const r = riga(id)
+    const { n } = r
+    if (ambito === 'successive') interrompi(rigaAperta(id))
     const file = colonna('SELECT id FROM allegati WHERE evento = ?', n)
-    db.prepare('DELETE FROM ricerca WHERE rowid = ?').run(n)
-    db.prepare('DELETE FROM eventi WHERE n = ?').run(n)
+    togli(n)
     return file
   })
 
@@ -186,13 +346,16 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
   function rinvia(id: string, rinvio: Rinvio): Evento {
     const r = rigaAperta(id)
     const adesso = ora()
+    // Un task non ancora scaduto si sposta in avanti dalla sua ora, non da adesso.
+    const partenza = new Date(Math.max(adesso.getTime(), new Date(r.quando).getTime()))
     let quando = new Date(adesso)
     if ('minuti' in rinvio) {
-      quando = new Date(adesso.getTime() + rinvio.minuti * 60_000)
+      quando = new Date(partenza.getTime() + rinvio.minuti * 60_000)
     } else if ('quando' in rinvio) {
       quando = new Date(rinvio.quando)
     } else if (rinvio.a === 'stasera') {
       quando.setHours(ORA_STASERA, 0, 0, 0)
+      if (quando <= partenza) throw new Errore(409, 'Stasera è prima dell\'ora attuale del task')
     } else {
       const previsto = new Date(r.previsto)
       quando.setDate(quando.getDate() + 1)
@@ -204,7 +367,35 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
   }
 
   // Dal più recente al più vecchio; con "dopo", dal più vicino al più lontano.
-  function elenca(f: Filtro): { eventi: Evento[]; altri: string | null } {
+  // Verso il futuro le serie vanno generate almeno fino all'ultimo evento della
+  // pagina, altrimenti la pagina salterebbe quelli non ancora creati.
+  const elenca = (f: Filtro): { eventi: Evento[]; altri: string | null } => transazione(db, () => {
+    const massimo = traMillisecondi(GENERA_AL_MASSIMO)
+    let fino = traMillisecondi(GENERA_SUBITO)
+    if (f.dopo !== undefined) {
+      const dopo = new Date(leggiCursore(f.dopo)[0]).getTime() + GENERA_SUBITO
+      fino = new Date(Math.min(massimo.getTime(), Math.max(fino.getTime(), dopo)))
+    }
+    aggiornaSerie(fino)
+    let righe = cercaRighe(f)
+    while (f.dopo !== undefined && fino < massimo && serieAttive()) {
+      if (righe.length > f.limite && new Date(righe.at(-1)!.quando) <= fino) break
+      fino = new Date(Math.min(massimo.getTime(), fino.getTime() + 4 * GENERA_SUBITO))
+      aggiornaSerie(fino)
+      righe = cercaRighe(f)
+    }
+    const pagina = righe.slice(0, f.limite)
+    const ultimo = pagina.at(-1)
+    return {
+      eventi: pagina.map(completa),
+      altri: righe.length > f.limite && ultimo ? `${ultimo.quando}_${ultimo.id}` : null,
+    }
+  })
+
+  const serieAttive = () => db.prepare('SELECT 1 FROM serie WHERE fine IS NULL LIMIT 1').get() !== undefined
+
+  // Una riga in più del limite, per sapere se ce ne sono altre.
+  function cercaRighe(f: Filtro): Riga[] {
     const dove: string[] = []
     const valori: SQLInputValue[] = []
     if (f.prima !== undefined) {
@@ -221,23 +412,21 @@ export function creaEventi(db: DatabaseSync, ora: () => Date) {
     }
     if (f.cerca !== undefined) {
       const query = queryRicerca(f.cerca)
-      if (!query) return { eventi: [], altri: null }
+      if (!query) return []
       dove.push('n IN (SELECT rowid FROM ricerca WHERE ricerca MATCH ?)')
       valori.push(query)
+      // Di una serie basta il prossimo evento, altrimenti riempirebbe i risultati.
+      dove.push(`(serie IS NULL OR stato = 'registrato' OR NOT EXISTS (
+        SELECT 1 FROM eventi p WHERE p.serie = eventi.serie AND p.stato = 'aperto'
+        AND (p.quando, p.id) < (eventi.quando, eventi.id)))`)
     }
     const verso = f.dopo !== undefined ? 'ASC' : 'DESC'
-    const righe = db
+    return db
       .prepare(
         `SELECT * FROM eventi ${dove.length ? `WHERE ${dove.join(' AND ')}` : ''}
          ORDER BY quando ${verso}, id ${verso} LIMIT ?`,
       )
       .all(...valori, f.limite + 1) as unknown as Riga[]
-    const pagina = righe.slice(0, f.limite)
-    const ultimo = pagina.at(-1)
-    return {
-      eventi: pagina.map(completa),
-      altri: righe.length > f.limite && ultimo ? `${ultimo.quando}_${ultimo.id}` : null,
-    }
   }
 
   function elencaTag(inizia: string): { nome: string; usi: number }[] {
