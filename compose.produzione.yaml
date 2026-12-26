@@ -16,7 +16,7 @@ x-comune: &comune
 services:
   api:
     <<: *comune
-    image: timeline-api:1.0.0
+    image: timeline-api:1.1.0
     build: { context: server, target: produzione }
     init: true
     environment:
@@ -32,7 +32,7 @@ services:
 
   web:
     <<: *comune
-    image: timeline-web:1.0.0
+    image: timeline-web:1.1.0
     build: { context: web, target: produzione }
     depends_on:
       api:

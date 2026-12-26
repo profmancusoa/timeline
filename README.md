@@ -29,7 +29,7 @@ I dati stanno in `dati/`: `timeline.db` e la cartella `allegati/`.
 
 Sul Raspberry (sistema a 64 bit, con Docker) vanno solo le due immagini, il
 compose e il registro. Si costruisce tutto sul PC. Negli esempi `pi@raspberry` è
-l'accesso SSH e `1.0.0` la versione, scritta in `compose.produzione.yaml`.
+l'accesso SSH e `1.1.0` la versione, scritta in `compose.produzione.yaml`.
 
 ### Prima installazione
 
@@ -38,8 +38,8 @@ l'accesso SSH e `1.0.0` la versione, scritta in `compose.produzione.yaml`.
 ```sh
 cd /home/monk/Projects/timeline
 docker compose -f compose.produzione.yaml build
-docker image ls | grep 1.0.0
-docker save timeline-api:1.0.0 timeline-web:1.0.0 | gzip > /tmp/timeline-1.0.0.tar.gz
+docker image ls | grep 1.1.0
+docker save timeline-api:1.1.0 timeline-web:1.1.0 | gzip > /tmp/timeline-1.1.0.tar.gz
 ```
 
 `docker image ls` deve mostrare `timeline-api` e `timeline-web`.
@@ -52,7 +52,7 @@ da qui in poi il registro vero è quello del Raspberry.
 ```sh
 docker compose stop
 ssh pi@raspberry mkdir -p timeline
-scp /tmp/timeline-1.0.0.tar.gz pi@raspberry:timeline/
+scp /tmp/timeline-1.1.0.tar.gz pi@raspberry:timeline/
 scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
 scp -r dati pi@raspberry:timeline/
 ```
@@ -63,8 +63,8 @@ scp -r dati pi@raspberry:timeline/
 ssh pi@raspberry
 cd timeline
 ls . dati
-docker load -i timeline-1.0.0.tar.gz
-docker image ls | grep 1.0.0
+docker load -i timeline-1.1.0.tar.gz
+docker image ls | grep 1.1.0
 ```
 
 `ls` deve mostrare `compose.yaml`, `dati` e il file delle immagini, e dentro `dati`
@@ -120,22 +120,22 @@ Tailscale; il nome completo del Raspberry finisce nei registri pubblici dei cert
 
 ### Aggiornare
 
-Esempio per la versione `1.0.1`. **Il registro non si copia più**: si
+Esempio per la versione `1.1.1`. **Il registro non si copia più**: si
 sovrascriverebbe quello del Raspberry.
 
-Sul PC, dopo aver scritto `1.0.1` per entrambe le immagini in `compose.produzione.yaml`:
+Sul PC, dopo aver scritto `1.1.1` per entrambe le immagini in `compose.produzione.yaml`:
 
 ```sh
 docker compose -f compose.produzione.yaml build
-docker save timeline-api:1.0.1 timeline-web:1.0.1 | gzip > /tmp/timeline-1.0.1.tar.gz
-scp /tmp/timeline-1.0.1.tar.gz pi@raspberry:timeline/
+docker save timeline-api:1.1.1 timeline-web:1.1.1 | gzip > /tmp/timeline-1.1.1.tar.gz
+scp /tmp/timeline-1.1.1.tar.gz pi@raspberry:timeline/
 scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
 ```
 
 Sul Raspberry, nella cartella `timeline`:
 
 ```sh
-docker load -i timeline-1.0.1.tar.gz
+docker load -i timeline-1.1.1.tar.gz
 docker compose up -d
 docker compose ps
 ```

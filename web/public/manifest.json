@@ -1,0 +1,13 @@
+{
+  "name": "Timeline",
+  "short_name": "Timeline",
+  "lang": "it",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#12343b",
+  "theme_color": "#12343b",
+  "icons": [
+    { "src": "/icona.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icona-home.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
