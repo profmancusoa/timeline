@@ -21,78 +21,94 @@ I dati stanno in `dati/`: `timeline.db` e la cartella `allegati/`.
 
 ## Raspberry
 
-Sul Raspberry (sistema a 64 bit, con Docker) vanno solo le due immagini e il
-compose. Si costruisce tutto sul PC. Negli esempi `pi@raspberry` è l'accesso SSH.
+Sul Raspberry (sistema a 64 bit, con Docker) vanno solo le due immagini, il
+compose e il registro. Si costruisce tutto sul PC. Negli esempi `pi@raspberry` è
+l'accesso SSH e `1.0.0` la versione, scritta in `compose.produzione.yaml`.
 
-### 1. Sul PC: salvare le immagini in un file
+### Prima installazione
+
+**1. PC: costruire le immagini e salvarle in un file**
 
 ```sh
+cd /home/monk/Projects/timeline
 docker compose -f compose.produzione.yaml build
-docker save $(docker compose -f compose.produzione.yaml config --images) | gzip > /tmp/timeline.tar.gz
+docker image ls | grep 1.0.0
+docker save timeline-api:1.0.0 timeline-web:1.0.0 | gzip > /tmp/timeline-1.0.0.tar.gz
 ```
 
-La versione delle immagini (per esempio `timeline-api:1.0.0`) è scritta in
-`compose.produzione.yaml`.
+`docker image ls` deve mostrare `timeline-api` e `timeline-web`.
 
-### 2. Sul PC: copiare i file
+**2. PC: copiare immagini, compose e registro**
 
-```sh
-ssh pi@raspberry mkdir -p timeline
-scp /tmp/timeline.tar.gz pi@raspberry:timeline/
-scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
-```
-
-**Solo la prima volta**, anche il registro del PC. Rifarlo sovrascriverebbe
-quello del Raspberry. Sempre dal PC, prima si ferma l'app, perché la copia sia
-completa:
+L'app sul PC si ferma, perché la copia del registro sia completa, e resta ferma:
+da qui in poi il registro vero è quello del Raspberry.
 
 ```sh
 docker compose stop
+ssh pi@raspberry mkdir -p timeline
+scp /tmp/timeline-1.0.0.tar.gz pi@raspberry:timeline/
+scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
 scp -r dati pi@raspberry:timeline/
 ```
 
-Sul PC l'app resta ferma: da qui in poi il registro vero è quello del Raspberry.
-Per riaccenderla quando serve allo sviluppo: `docker compose up -d`, sul PC.
-
-### 3. Sul Raspberry: caricare le immagini e avviare
-
-Qui i container non esistono ancora: li crea `docker compose up -d`.
+**3. Raspberry: caricare le immagini**
 
 ```sh
 ssh pi@raspberry
 cd timeline
-docker load -i timeline.tar.gz
+ls . dati
+docker load -i timeline-1.0.0.tar.gz
+docker image ls | grep 1.0.0
+```
+
+`ls` deve mostrare `compose.yaml`, `dati` e il file delle immagini, e dentro `dati`
+`allegati` e `timeline.db`. `docker image ls` deve mostrare le stesse due immagini
+del passo 1.
+
+**4. Raspberry: avviare**
+
+```sh
 docker compose up -d
 docker compose ps
 ```
 
-Quando `api` è `healthy`, la pagina risponde su `http://raspberry:8080`, dalla
-tailnet e dalla rete di casa, **senza password**. L'API ascolta solo dentro il
-Raspberry, sulla porta 3000.
+I container nascono qui. Quando `api` è `healthy`, la pagina risponde su
+`http://raspberry:8080`, dalla tailnet e dalla rete di casa, **senza password**.
+L'API ascolta solo dentro il Raspberry, sulla porta 3000.
 
 ### Aggiornare
 
-Aumentare la versione delle due immagini in `compose.produzione.yaml`, poi
-ripetere i passi 1, 2 (**senza `dati`**) e 3.
+Esempio per la versione `1.0.1`. **Il registro non si copia più**: si
+sovrascriverebbe quello del Raspberry.
 
-Le versioni vecchie restano sul Raspberry. `docker compose ps` mostra quella in
-uso, `docker image ls | grep timeline` tutte. Per tornare indietro si rimette il
-numero precedente in `timeline/compose.yaml` e si rilancia `docker compose up -d`:
-vale per il programma, non per il registro, che un aggiornamento può aver
-convertito a un formato nuovo. Per eliminare una versione:
-`docker image rm timeline-api:1.0.0 timeline-web:1.0.0`.
-
-In alternativa, tutto dal PC e senza file intermedio:
+Sul PC, dopo aver scritto `1.0.1` per entrambe le immagini in `compose.produzione.yaml`:
 
 ```sh
 docker compose -f compose.produzione.yaml build
-docker save $(docker compose -f compose.produzione.yaml config --images) | gzip | ssh pi@raspberry 'gunzip | docker load'
+docker save timeline-api:1.0.1 timeline-web:1.0.1 | gzip > /tmp/timeline-1.0.1.tar.gz
+scp /tmp/timeline-1.0.1.tar.gz pi@raspberry:timeline/
 scp compose.produzione.yaml pi@raspberry:timeline/compose.yaml
-ssh pi@raspberry 'cd timeline && docker compose up -d'
 ```
+
+Sul Raspberry, nella cartella `timeline`:
+
+```sh
+docker load -i timeline-1.0.1.tar.gz
+docker compose up -d
+docker compose ps
+```
+
+### Tornare indietro
+
+Le versioni vecchie restano sul Raspberry (`docker image ls | grep timeline`). Si
+rimette il numero precedente in `timeline/compose.yaml` e si rilancia
+`docker compose up -d`. Vale per il programma, non per il registro, che un
+aggiornamento può aver convertito a un formato nuovo.
 
 ### Se qualcosa non va
 
+- `No such image` o immagine non trovata: la versione in `compose.yaml` non è tra
+  quelle di `docker image ls`. Rifare `docker load` con il file di quella versione.
 - `permission denied` da Docker: usare `sudo docker ...`.
 - `exec format error`: il sistema è a 32 bit; `uname -m` deve rispondere `aarch64`.
 - Errore sul database nei log: `dati/` deve appartenere all'utente con id 1000,
